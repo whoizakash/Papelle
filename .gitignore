@@ -1,0 +1,7 @@
+node_modules/
+dist/
+screenshots/
+backups/
+.vite/
+*.tsbuildinfo
+*.local
