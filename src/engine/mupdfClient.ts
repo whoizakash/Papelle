@@ -212,6 +212,23 @@ class MuPdfClient {
     return this.call<Uint8Array>({ type: 'saveWithOptions', bytes: new Uint8Array(bytes), options });
   }
 
+  eraseMarkups(
+    bytes: Uint8Array,
+    pageIndex: number,
+    points: [number, number][],
+    radius: number,
+    types: string[] = ['Highlight', 'Underline', 'StrikeOut', 'Squiggly']
+  ) {
+    return this.call<{ bytes: Uint8Array; removedCount: number }>({
+      type: 'eraseMarkups',
+      bytes: new Uint8Array(bytes),
+      pageIndex,
+      points,
+      radius,
+      types,
+    });
+  }
+
   createAnnotation(payload: {
     bytes: Uint8Array;
     pageIndex: number;

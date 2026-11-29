@@ -1,5 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { IconButton, PillButton } from '../../components/AppleUI';
+import { Icon } from '../../components/Icon';
+import { ColorWheelPicker } from '../../components/ColorWheelPicker';
 import { commitOverlayObjectsToPdf } from '../../engine/annotEngine';
 import { useAppStore } from '../../store/useAppStore';
 import type { AnnotateSubTool } from '../../types/folio';
@@ -9,7 +11,6 @@ const SUB_TOOLS: Array<{ id: AnnotateSubTool; icon: Parameters<typeof IconButton
   { id: 'highlight', icon: 'highlight', label: 'Highlight' },
   { id: 'underline', icon: 'underline', label: 'Underline' },
   { id: 'strikeout', icon: 'strikethrough', label: 'Strikethrough' },
-  { id: 'squiggly', icon: 'squiggly', label: 'Squiggly' },
   { id: 'note', icon: 'note', label: 'Sticky Note' },
   { id: 'pen', icon: 'pencil', label: 'Freehand Pen' },
   { id: 'eraser', icon: 'eraser', label: 'Eraser' },
@@ -37,11 +38,62 @@ const QUICK_SYMBOLS: Array<{ id: AnnotateSubTool; glyph: string; label: string }
 
 export const AnnotateContextualBar: React.FC = () => {
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const underlineWrapRef = useRef<HTMLDivElement>(null);
+  const underlineHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const eraserWrapRef = useRef<HTMLDivElement>(null);
+  const eraserHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [underlineVariant, setUnderlineVariant] = useState<'underline' | 'squiggly'>('underline');
+  const [underlineMenuOpen, setUnderlineMenuOpen] = useState(false);
+  const [eraserMenuOpen, setEraserMenuOpen] = useState(false);
 
   const subTool = useAppStore((s) => s.annotateSubTool);
   const setSubTool = useAppStore((s) => s.setAnnotateSubTool);
+  const eraserSize = useAppStore((s) => s.annotateEraserSize);
+  const setEraserSize = useAppStore((s) => s.setAnnotateEraserSize);
+
+  useEffect(() => {
+    if (subTool === 'underline' || subTool === 'squiggly') {
+      setUnderlineVariant(subTool);
+    }
+  }, [subTool]);
+
+  useEffect(() => {
+    if (!underlineMenuOpen) return;
+    const onDocDown = (e: PointerEvent) => {
+      if (underlineWrapRef.current && !underlineWrapRef.current.contains(e.target as Node)) {
+        setUnderlineMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUnderlineMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [underlineMenuOpen]);
+
+  useEffect(() => {
+    if (!eraserMenuOpen) return;
+    const onDocDown = (e: PointerEvent) => {
+      if (eraserWrapRef.current && !eraserWrapRef.current.contains(e.target as Node)) {
+        setEraserMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEraserMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [eraserMenuOpen]);
   const color = useAppStore((s) => s.annotateColor);
   const setColor = useAppStore((s) => s.setAnnotateColor);
   const opacity = useAppStore((s) => s.annotateOpacity);
@@ -50,11 +102,34 @@ export const AnnotateContextualBar: React.FC = () => {
   const setStampLabel = useAppStore((s) => s.setStampLabel);
   const currentPage = useAppStore((s) => s.currentPage);
   const overlays = useAppStore((s) => s.overlays);
+  const selectedOverlayIds = useAppStore((s) => s.selectedOverlayIds);
   const commitOverlaysChange = useAppStore((s) => s.commitOverlaysChange);
   const pdfBytes = useAppStore((s) => s.pdfBytes);
   const customFonts = useAppStore((s) => s.customFonts);
   const applyDocumentEdit = useAppStore((s) => s.applyDocumentEdit);
   const showToast = useAppStore((s) => s.showToast);
+
+  const handleColorChange = (nextColor: string) => {
+    setColor(nextColor);
+    if (selectedOverlayIds.length > 0) {
+      useAppStore.setState((s) => ({
+        overlays: s.overlays.map((o) =>
+          selectedOverlayIds.includes(o.id) ? { ...o, color: nextColor } : o
+        ),
+      }));
+    }
+  };
+
+  const handleOpacityChange = (nextOpacity: number) => {
+    setOpacity(nextOpacity);
+    if (selectedOverlayIds.length > 0) {
+      useAppStore.setState((s) => ({
+        overlays: s.overlays.map((o) =>
+          selectedOverlayIds.includes(o.id) ? { ...o, opacity: nextOpacity } : o
+        ),
+      }));
+    }
+  };
 
   const handleImagePick = async (files: FileList | null) => {
     if (!files || !files[0]) return;
@@ -103,29 +178,197 @@ export const AnnotateContextualBar: React.FC = () => {
   return (
     <>
       <div
-        className="glass-surface hairline-b no-print flex flex-wrap items-center justify-center gap-1 px-3 py-1.5 text-[12px]"
+        className="glass-surface hairline-b no-print relative z-40 flex flex-wrap items-center justify-center gap-1 px-3 py-1.5 text-[12px]"
         role="region"
         aria-label="Annotation tools"
       >
         <div className="flex flex-wrap items-center gap-0.5">
-          {SUB_TOOLS.map((t) => (
-            <IconButton
-              key={t.id}
-              icon={t.icon}
-              label={t.label}
-              active={subTool === t.id}
-              size={16}
-              onClick={() => {
-                if (t.id === 'add-image') {
-                  imageInputRef.current?.click();
-                } else if (t.id === 'signature') {
-                  setSigOpen(true);
-                } else {
-                  setSubTool(t.id);
-                }
-              }}
-            />
-          ))}
+          {SUB_TOOLS.map((t) => {
+            if (t.id === 'underline') {
+              const isUnderlineActive = subTool === 'underline' || subTool === 'squiggly';
+              const activeLabel = underlineVariant === 'squiggly' ? 'Squiggly Underline' : 'Underline';
+              return (
+                <div
+                  key="underline-group"
+                  ref={underlineWrapRef}
+                  className="relative inline-flex items-center"
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setUnderlineMenuOpen((o) => !o);
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.button === 0 && e.pointerType === 'touch') {
+                      underlineHoldTimer.current = setTimeout(() => setUnderlineMenuOpen(true), 420);
+                    }
+                  }}
+                  onPointerUp={() => {
+                    if (underlineHoldTimer.current) clearTimeout(underlineHoldTimer.current);
+                  }}
+                  onPointerCancel={() => {
+                    if (underlineHoldTimer.current) clearTimeout(underlineHoldTimer.current);
+                  }}
+                >
+                  <IconButton
+                    icon={underlineVariant}
+                    label={`${activeLabel} (Right-click for options)`}
+                    active={isUnderlineActive}
+                    size={16}
+                    onClick={() => setSubTool(underlineVariant)}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-1 bottom-1 h-0 w-0 border-l-[4px] border-l-transparent border-b-[4px]"
+                    style={{ borderBottomColor: isUnderlineActive ? 'var(--accent)' : 'var(--text-tertiary)' }}
+                  />
+
+                  {underlineMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Underline style options"
+                      className="glass-popover absolute left-0 top-[calc(100%+8px)] z-50 flex min-w-[164px] flex-col rounded-xl p-1 text-[12px]"
+                    >
+                      {(
+                        [
+                          { id: 'underline', label: 'Underline' },
+                          { id: 'squiggly', label: 'Squiggly' },
+                        ] as const
+                      ).map((opt) => {
+                        const checked = underlineVariant === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={checked}
+                            onClick={() => {
+                              setUnderlineVariant(opt.id);
+                              setSubTool(opt.id);
+                              setUnderlineMenuOpen(false);
+                            }}
+                            className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-control)] cursor-pointer"
+                            style={{ color: checked ? 'var(--accent)' : 'var(--text-primary)' }}
+                          >
+                            <span className="flex items-center gap-2">
+                              <Icon name={opt.id} size={15} />
+                              <span className="font-medium">{opt.label}</span>
+                            </span>
+                            {checked && <Icon name="check" size={13} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            if (t.id === 'eraser') {
+              const isEraserActive = subTool === 'eraser';
+              return (
+                <div
+                  key="eraser-group"
+                  ref={eraserWrapRef}
+                  className="relative inline-flex items-center"
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setEraserMenuOpen((o) => !o);
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.button === 0 && e.pointerType === 'touch') {
+                      eraserHoldTimer.current = setTimeout(() => setEraserMenuOpen(true), 420);
+                    }
+                  }}
+                  onPointerUp={() => {
+                    if (eraserHoldTimer.current) clearTimeout(eraserHoldTimer.current);
+                  }}
+                  onPointerCancel={() => {
+                    if (eraserHoldTimer.current) clearTimeout(eraserHoldTimer.current);
+                  }}
+                >
+                  <IconButton
+                    icon="eraser"
+                    label="Eraser — erases highlights, underlines & strikeouts (Right-click for size)"
+                    active={isEraserActive}
+                    size={16}
+                    onClick={() => setSubTool('eraser')}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-1 bottom-1 h-0 w-0 border-l-[4px] border-l-transparent border-b-[4px]"
+                    style={{ borderBottomColor: isEraserActive ? 'var(--accent)' : 'var(--text-tertiary)' }}
+                  />
+
+                  {eraserMenuOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Eraser size options"
+                      className="glass-popover absolute left-0 top-[calc(100%+8px)] z-50 flex w-[210px] flex-col gap-2.5 rounded-2xl p-3 text-[12px]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          Eraser Size
+                        </span>
+                        <span className="tabular-nums font-medium" style={{ color: 'var(--accent)' }}>
+                          {eraserSize}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        aria-label="Eraser size"
+                        min={8}
+                        max={80}
+                        step={2}
+                        value={eraserSize}
+                        onInput={(e) => setEraserSize(Number((e.target as HTMLInputElement).value))}
+                        onChange={(e) => setEraserSize(Number(e.target.value))}
+                        className="h-2 w-full cursor-pointer accent-[var(--accent)]"
+                      />
+                      <div className="flex items-center justify-between gap-1">
+                        {[12, 24, 40, 64].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setEraserSize(preset);
+                              setSubTool('eraser');
+                              setEraserMenuOpen(false);
+                            }}
+                            className="flex flex-1 items-center justify-center rounded-lg py-1 text-[11px] font-medium cursor-pointer transition-colors hover:bg-[var(--bg-control)]"
+                            style={{
+                              backgroundColor: eraserSize === preset ? 'var(--accent-soft)' : 'transparent',
+                              color: eraserSize === preset ? 'var(--accent)' : 'var(--text-secondary)',
+                              border: '0.5px solid var(--hairline)',
+                            }}
+                          >
+                            {preset}px
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            return (
+              <IconButton
+                key={t.id}
+                icon={t.icon}
+                label={t.label}
+                active={subTool === t.id}
+                size={16}
+                onClick={() => {
+                  if (t.id === 'add-image') {
+                    imageInputRef.current?.click();
+                  } else if (t.id === 'signature') {
+                    setSigOpen(true);
+                  } else {
+                    setSubTool(t.id);
+                  }
+                }}
+              />
+            );
+          })}
 
           <span className="mx-1 h-4 w-[0.5px]" style={{ backgroundColor: 'var(--hairline-strong)' }} />
 
@@ -178,34 +421,51 @@ export const AnnotateContextualBar: React.FC = () => {
 
         <span className="mx-1 h-4 w-[0.5px]" style={{ backgroundColor: 'var(--hairline-strong)' }} />
 
-        <div className="flex items-center gap-1">
-          {COLOR_PRESETS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-label={`Color ${c}`}
-              onClick={() => setColor(c)}
-              className="h-4.5 w-4.5 rounded-full cursor-pointer"
-              style={{
-                backgroundColor: c,
-                boxShadow: color === c ? '0 0 0 2px var(--accent)' : '0 0 0 1px rgba(0,0,0,0.18)',
-              }}
-            />
-          ))}
+        <div className="flex items-center gap-2 px-1" role="group" aria-label="Color presets">
+          {COLOR_PRESETS.map((c) => {
+            const active = color.toUpperCase() === c.toUpperCase();
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-label={`Color ${c}`}
+                onClick={() => handleColorChange(c)}
+                className="h-[18px] w-[18px] shrink-0 rounded-full cursor-pointer transition-transform hover:scale-110 focus-ring"
+                style={{
+                  backgroundColor: c,
+                  boxShadow: active
+                    ? '0 0 0 2px var(--bg-shell), 0 0 0 3.5px var(--accent)'
+                    : 'inset 0 0 0 1px rgba(128,128,128,0.35)',
+                }}
+              />
+            );
+          })}
+          <ColorWheelPicker
+            color={color}
+            onChange={handleColorChange}
+            isCustomActive={!COLOR_PRESETS.some((p) => p.toUpperCase() === color.toUpperCase())}
+          />
         </div>
 
-        <label className="ml-1 flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+        <span className="mx-1 h-4 w-[0.5px]" style={{ backgroundColor: 'var(--hairline-strong)' }} />
+
+        <div className="flex items-center gap-2 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
           <span>Opacity</span>
           <input
             type="range"
-            min={0.15}
+            aria-label="Opacity"
+            min={0.05}
             max={1}
-            step={0.05}
+            step={0.01}
             value={opacity}
-            onChange={(e) => setOpacity(Number(e.target.value))}
-            className="w-16 accent-[var(--accent)]"
+            onInput={(e) => handleOpacityChange(Number((e.target as HTMLInputElement).value))}
+            onChange={(e) => handleOpacityChange(Number(e.target.value))}
+            className="h-2 w-20 cursor-pointer accent-[var(--accent)]"
           />
-        </label>
+          <span className="w-8 tabular-nums text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
+            {Math.round(opacity * 100)}%
+          </span>
+        </div>
 
         {subTool === 'stamp' && (
           <select

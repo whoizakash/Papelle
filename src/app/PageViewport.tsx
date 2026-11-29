@@ -271,6 +271,43 @@ export const PageViewport: React.FC<PageViewportProps> = ({
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; pageIndex: number } | null>(null);
 
+  // Handle Ctrl/Cmd + mouse wheel & trackpad pinch inside the PDF viewport so only the PDF zooms (never the browser UI)
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el || !pdfDoc) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 200 : e.deltaY;
+      if (dy === 0) return;
+
+      const s0 = useAppStore.getState().scale;
+      const clampedDy = Math.max(-140, Math.min(140, dy));
+      const factor = Math.exp(-clampedDy * 0.0014);
+      const s1 = Math.max(0.25, Math.min(4, Math.round(s0 * factor * 1000) / 1000));
+      if (s1 === s0) return;
+
+      const rect = el.getBoundingClientRect();
+      const offsetX = e.clientX - rect.left;
+      const offsetY = e.clientY - rect.top;
+      const contentX = el.scrollLeft + offsetX;
+      const contentY = el.scrollTop + offsetY;
+      const ratio = s1 / s0;
+
+      setZoom(s1, 'custom');
+      requestAnimationFrame(() => {
+        el.scrollLeft = Math.max(0, contentX * ratio - offsetX);
+        el.scrollTop = Math.max(0, contentY * ratio - offsetY);
+      });
+    };
+
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [viewportRef, pdfDoc, setZoom]);
+
   if (!pdfDoc) return null;
 
   const handleTouchStart = (e: React.TouchEvent) => {

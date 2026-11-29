@@ -56,6 +56,15 @@ export type MuPdfRequest =
       arrowEnd?: boolean;
       uri?: string;
     }
+  | {
+      id: number;
+      type: 'eraseMarkups';
+      bytes: Uint8Array;
+      pageIndex: number;
+      points: [number, number][];
+      radius: number;
+      types: string[];
+    }
   | { id: number; type: 'saveWithOptions'; bytes: Uint8Array; options: string };
 
 function openPdf(mupdf: typeof MuPdfNS, bytes: Uint8Array, password?: string) {
@@ -776,6 +785,62 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
         page.update();
         const out = pdfBufferToUint8(doc.saveToBuffer(''));
         self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);
+        break;
+      }
+
+      case 'eraseMarkups': {
+        const doc = openPdf(mupdf, req.bytes);
+        const page = doc.loadPage(req.pageIndex);
+        const bounds = page.getBounds();
+        const allowedTypes = new Set(req.types);
+        const r = Math.max(1, req.radius);
+        const pts = req.points;
+        const annots = page.getAnnotations();
+
+        const pointHitsBox = (px: number, py: number, box: [number, number, number, number]) =>
+          px >= box[0] - r && px <= box[2] + r && py >= box[1] - r && py <= box[3] + r;
+
+        const pathHitsBox = (box: [number, number, number, number]) => {
+          for (let i = 0; i < pts.length; i++) {
+            const [x0, y0] = pts[i];
+            if (pointHitsBox(x0, y0, box)) return true;
+            if (i > 0) {
+              const [xp, yp] = pts[i - 1];
+              const steps = Math.max(2, Math.ceil(Math.hypot(x0 - xp, y0 - yp) / Math.max(2, r * 0.5)));
+              for (let s = 1; s < steps; s++) {
+                const t = s / steps;
+                if (pointHitsBox(xp + (x0 - xp) * t, yp + (y0 - yp) * t, box)) return true;
+              }
+            }
+          }
+          return false;
+        };
+
+        let removedCount = 0;
+        for (let i = annots.length - 1; i >= 0; i--) {
+          const annot = annots[i];
+          if (!allowedTypes.has(annot.getType())) continue;
+          const b = annot.getBounds();
+          const box: [number, number, number, number] = [
+            b[0] - bounds[0],
+            b[1] - bounds[1],
+            b[2] - bounds[0],
+            b[3] - bounds[1],
+          ];
+          if (pathHitsBox(box)) {
+            page.deleteAnnotation(annot);
+            removedCount++;
+          }
+        }
+
+        if (removedCount > 0) {
+          page.update();
+          const out = pdfBufferToUint8(doc.saveToBuffer(''));
+          self.postMessage({ id: req.id, ok: true, data: { bytes: out, removedCount } }, [out.buffer]);
+        } else {
+          const empty = new Uint8Array(0);
+          self.postMessage({ id: req.id, ok: true, data: { bytes: empty, removedCount: 0 } }, [empty.buffer]);
+        }
         break;
       }
 

@@ -49,7 +49,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
 
   return (
     <header
-      className="glass-surface hairline-b no-print relative z-30 flex h-[54px] shrink-0 items-center justify-between gap-2 px-3 sm:px-4"
+      className="glass-surface hairline-b no-print relative z-30 flex md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] h-[54px] shrink-0 items-center justify-between gap-2 px-3 sm:px-4"
       role="toolbar"
       aria-label="Document Toolbar"
     >
@@ -91,7 +91,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
       </div>
 
       {/* Center: Segmented Control (Desktop & Tablet) */}
-      <div className="hidden md:flex shrink-0 items-center justify-center">
+      <div className="hidden md:flex shrink-0 items-center justify-center md:justify-self-center">
         <SegmentedControl
           compact
           options={TOOL_OPTIONS}
@@ -102,7 +102,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
       </div>
 
       {/* Right: Undo/Redo, Zoom, Search, Theme, Export */}
-      <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center justify-end gap-1">
         <div className="flex items-center gap-0.5 mr-0.5 sm:mr-1">
           <IconButton
             icon="undo"

@@ -54,6 +54,7 @@ interface AppState {
   annotateColor: string;
   annotateOpacity: number;
   annotateStrokeWidth: number;
+  annotateEraserSize: number;
   stampLabel: string;
 
   // Overlays & Text Editing
@@ -91,6 +92,7 @@ interface AppState {
   setAnnotateColor: (color: string) => void;
   setAnnotateOpacity: (opacity: number) => void;
   setAnnotateStrokeWidth: (w: number) => void;
+  setAnnotateEraserSize: (size: number) => void;
   setStampLabel: (label: string) => void;
 
   setZoom: (scale: number, mode?: ZoomMode) => void;
@@ -201,6 +203,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   annotateColor: '#FFCC00',
   annotateOpacity: 0.45,
   annotateStrokeWidth: 2.5,
+  annotateEraserSize: 24,
   stampLabel: 'APPROVED',
 
   overlays: [],
@@ -267,6 +270,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setAnnotateColor: (color) => set({ annotateColor: color }),
   setAnnotateOpacity: (opacity) => set({ annotateOpacity: opacity }),
   setAnnotateStrokeWidth: (w) => set({ annotateStrokeWidth: w }),
+  setAnnotateEraserSize: (size) => set({ annotateEraserSize: Math.max(8, Math.min(80, size)) }),
   setStampLabel: (label) => set({ stampLabel: label }),
 
   setZoom: (scale, mode = 'custom') =>

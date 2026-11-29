@@ -22,6 +22,7 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
   const color = useAppStore((s) => s.annotateColor);
   const opacity = useAppStore((s) => s.annotateOpacity);
   const strokeWidth = useAppStore((s) => s.annotateStrokeWidth);
+  const eraserSize = useAppStore((s) => s.annotateEraserSize);
   const stampLabel = useAppStore((s) => s.stampLabel);
   const pdfBytes = useAppStore((s) => s.pdfBytes);
   const overlays = useAppStore((s) => s.overlays);
@@ -34,6 +35,8 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
   const layerRef = useRef<HTMLDivElement>(null);
   const [dragBox, setDragBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [inkPoints, setInkPoints] = useState<[number, number][]>([]);
+  const [eraserPoints, setEraserPoints] = useState<[number, number][]>([]);
+  const [eraserCursor, setEraserCursor] = useState<{ xPx: number; yPx: number } | null>(null);
   const [snapGuide, setSnapGuide] = useState<{ x?: number; y?: number }>({});
   const [imageRects, setImageRects] = useState<Array<[number, number, number, number]>>([]);
   const [moving, setMoving] = useState<{
@@ -108,6 +111,12 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
 
     if (subTool === 'pen') {
       setInkPoints([[pt.x, pt.y]]);
+      layerRef.current?.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    if (subTool === 'eraser') {
+      setEraserPoints([[pt.x, pt.y]]);
       layerRef.current?.setPointerCapture(e.pointerId);
       return;
     }
@@ -233,6 +242,17 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
       return;
     }
 
+    if (subTool === 'eraser' && layerRef.current) {
+      const rect = layerRef.current.getBoundingClientRect();
+      setEraserCursor({ xPx: e.clientX - rect.left, yPx: e.clientY - rect.top });
+    }
+
+    if (eraserPoints.length > 0) {
+      const pt = getPt(e);
+      setEraserPoints((prev) => [...prev, [pt.x, pt.y]]);
+      return;
+    }
+
     if (inkPoints.length > 0) {
       const pt = getPt(e);
       setInkPoints((prev) => [...prev, [pt.x, pt.y]]);
@@ -252,6 +272,25 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
       setMoving(null);
       return;
     }
+
+    if (eraserPoints.length > 0 && pdfBytes) {
+      const pts = eraserPoints;
+      setEraserPoints([]);
+      const radiusPt = Math.max(2, (eraserSize / 2) / Math.max(0.1, scale));
+      const { bytes, removedCount } = await mupdfClient.eraseMarkups(
+        pdfBytes,
+        pageIndex,
+        pts,
+        radiusPt,
+        ['Highlight', 'Underline', 'StrikeOut', 'Squiggly']
+      );
+      if (removedCount > 0) {
+        await applyDocumentEdit(`Erase ${removedCount} markup${removedCount > 1 ? 's' : ''}`, bytes);
+        showToast(`Erased ${removedCount} markup${removedCount > 1 ? 's' : ''}`);
+      }
+      return;
+    }
+    setEraserPoints([]);
 
     if (inkPoints.length > 1 && pdfBytes) {
       const pts = inkPoints;
@@ -384,11 +423,19 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
       className="absolute inset-0 z-20"
       style={{
         pointerEvents: activeTool === 'annotate' ? 'auto' : 'none',
-        cursor: activeTool === 'annotate' ? 'crosshair' : 'default',
+        cursor:
+          activeTool !== 'annotate'
+            ? 'default'
+            : subTool === 'eraser'
+              ? eraserCursor
+                ? 'none'
+                : 'cell'
+              : 'crosshair',
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={() => void handlePointerUp()}
+      onPointerLeave={() => setEraserCursor(null)}
     >
       {/* Snap Guides */}
       {snapGuide.x !== undefined && (
@@ -441,19 +488,28 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
         })}
 
       {/* Drag Preview */}
-      {dragBox && (
-        <div
-          className="pointer-events-none absolute rounded-sm"
-          style={{
-            left: Math.min(dragBox.x0, dragBox.x1) * scale,
-            top: Math.min(dragBox.y0, dragBox.y1) * scale,
-            width: Math.abs(dragBox.x1 - dragBox.x0) * scale,
-            height: Math.abs(dragBox.y1 - dragBox.y0) * scale,
-            backgroundColor: subTool === 'redact' ? 'rgba(0,0,0,0.8)' : subTool === 'whiteout' ? 'rgba(255,255,255,0.9)' : `${color}44`,
-            border: `1.5px solid ${subTool === 'redact' ? '#000' : color}`,
-          }}
-        />
-      )}
+      {dragBox && (() => {
+        const [dr, dg, db] = hexToTuple(color);
+        const previewBg =
+          subTool === 'redact'
+            ? 'rgba(0,0,0,0.85)'
+            : subTool === 'whiteout'
+              ? 'rgba(255,255,255,0.92)'
+              : `rgba(${Math.round(dr * 255)}, ${Math.round(dg * 255)}, ${Math.round(db * 255)}, ${opacity})`;
+        return (
+          <div
+            className="pointer-events-none absolute rounded-sm"
+            style={{
+              left: Math.min(dragBox.x0, dragBox.x1) * scale,
+              top: Math.min(dragBox.y0, dragBox.y1) * scale,
+              width: Math.abs(dragBox.x1 - dragBox.x0) * scale,
+              height: Math.abs(dragBox.y1 - dragBox.y0) * scale,
+              backgroundColor: previewBg,
+              border: `1.5px solid ${subTool === 'redact' ? '#000' : color}`,
+            }}
+          />
+        );
+      })()}
 
       {/* Live Ink Stroke */}
       {inkPoints.length > 1 && (
@@ -470,6 +526,49 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
         </svg>
       )}
 
+      {/* Live Eraser Trail */}
+      {eraserPoints.length > 1 && (
+        <svg className="pointer-events-none absolute inset-0 h-full w-full">
+          <polyline
+            fill="none"
+            stroke="rgba(255, 59, 48, 0.25)"
+            strokeWidth={eraserSize}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points={eraserPoints.map((p) => `${p[0] * scale},${p[1] * scale}`).join(' ')}
+          />
+        </svg>
+      )}
+
+      {/* Custom Eraser Cursor */}
+      {activeTool === 'annotate' && subTool === 'eraser' && eraserCursor && (
+        <div
+          data-testid="eraser-cursor"
+          aria-hidden="true"
+          className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center"
+          style={{
+            left: eraserCursor.xPx,
+            top: eraserCursor.yPx,
+            width: eraserSize,
+            height: eraserSize,
+            backgroundColor: 'rgba(255, 255, 255, 0.55)',
+            border: '1.5px solid #FF3B30',
+            boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.28)',
+            zIndex: 35,
+          }}
+        >
+          <span
+            className="block rounded-sm"
+            style={{
+              width: Math.max(4, Math.round(eraserSize * 0.28)),
+              height: Math.max(4, Math.round(eraserSize * 0.28)),
+              backgroundColor: 'rgba(255, 59, 48, 0.45)',
+              transform: 'rotate(-20deg)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Overlay Objects */}
       {pageOverlays.map((ov) => {
         const selected = selectedOverlayIds.includes(ov.id);
@@ -478,13 +577,7 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
             key={ov.id}
             onPointerDown={(e) => {
               e.stopPropagation();
-              if (subTool === 'eraser') {
-                commitOverlaysChange(
-                  'Erase overlay',
-                  overlays.filter((x) => x.id !== ov.id)
-                );
-                return;
-              }
+              if (subTool === 'eraser') return;
               setSelectedOverlayIds(e.shiftKey ? [...selectedOverlayIds, ov.id] : [ov.id]);
               const pt = getPt(e);
               setMoving({ id: ov.id, mode: 'move', startX: pt.x, startY: pt.y, orig: ov });
@@ -497,7 +590,7 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
               height: ov.height * scale,
               opacity: ov.opacity ?? 1,
               outline: selected ? '1.5px solid var(--accent)' : '1px dashed transparent',
-              pointerEvents: activeTool === 'annotate' ? 'auto' : 'none',
+              pointerEvents: activeTool === 'annotate' && subTool !== 'eraser' ? 'auto' : 'none',
               cursor: 'move',
               backgroundColor:
                 ov.kind === 'whiteout'
