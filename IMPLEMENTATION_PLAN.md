@@ -1,7 +1,7 @@
-# Folio — Implementation Plan
+# Papelle — Implementation Plan
 
 ## Vision & Hard Constraints
-Folio is a 100% client-side, private, minimal, Apple-style PDF editor whose primary focus is **seamless editing of existing text** inside PDFs so edits look indistinguishable from the original document and old text is permanently removed from the content stream.
+Papelle is a 100% client-side, private, minimal, Apple-style PDF editor whose primary focus is **seamless editing of existing text** inside PDFs so edits look indistinguishable from the original document and old text is permanently removed from the content stream.
 
 - **Zero backend / zero runtime network calls**: All fonts, WASM binaries (`mupdf`, `pdf.js`, `tesseract.js` core & `eng` traineddata), and Web Workers are bundled locally.
 - **No gates**: Opens straight to a centered drop zone.

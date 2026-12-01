@@ -152,7 +152,7 @@ function applyThemeToDom(theme: 'light' | 'dark') {
 
 const initialThemeMode = (() => {
   try {
-    const saved = localStorage.getItem('folio-theme') as ThemeMode | null;
+    const saved = localStorage.getItem('papelle-theme') as ThemeMode | null;
     if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
   } catch {
     // ignore
@@ -226,7 +226,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const resolved = resolveTheme(mode);
     applyThemeToDom(resolved);
     try {
-      localStorage.setItem('folio-theme', mode);
+      localStorage.setItem('papelle-theme', mode);
     } catch {
       // ignore
     }

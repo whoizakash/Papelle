@@ -16,7 +16,7 @@ export interface SavedSignature {
   createdAt: number;
 }
 
-interface FolioDB extends DBSchema {
+interface PapelleDB extends DBSchema {
   sessions: {
     key: string;
     value: SavedSession;
@@ -27,14 +27,14 @@ interface FolioDB extends DBSchema {
   };
 }
 
-const DB_NAME = 'folio-local-db';
+const DB_NAME = 'papelle-local-db';
 const DB_VERSION = 1;
 
-let dbPromise: Promise<IDBPDatabase<FolioDB>> | null = null;
+let dbPromise: Promise<IDBPDatabase<PapelleDB>> | null = null;
 
 function getDb() {
   if (!dbPromise) {
-    dbPromise = openDB<FolioDB>(DB_NAME, DB_VERSION, {
+    dbPromise = openDB<PapelleDB>(DB_NAME, DB_VERSION, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('sessions')) {
           db.createObjectStore('sessions', { keyPath: 'id' });
@@ -106,7 +106,7 @@ export async function clearAllLocalData(): Promise<void> {
     // Ignore
   }
   try {
-    localStorage.removeItem('folio-theme');
+    localStorage.removeItem('papelle-theme');
   } catch {
     // Ignore
   }

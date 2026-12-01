@@ -191,7 +191,7 @@ const PageCard: React.FC<PageCanvasProps> = ({
           <>
             <canvas ref={canvasRef} className="block rounded-[6px]" />
             {activeTool === 'select' && (
-              <div className="folio-text-layer">
+              <div className="papelle-text-layer">
                 {selectItems.map((it) => {
                   const [a, b, , , e, f] = it.transform;
                   const fs = Math.hypot(a, b) || it.height || 12;

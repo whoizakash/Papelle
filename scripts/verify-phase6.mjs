@@ -12,7 +12,7 @@ const bigDoc = await PDFDocument.create();
 const font = await bigDoc.embedFont(StandardFonts.Helvetica);
 for (let i = 0; i < 200; i++) {
   const p = bigDoc.addPage([612, 792]);
-  p.drawText(`Folio Performance Benchmark — Page ${i + 1} of 200`, { x: 64, y: 720, size: 16, font });
+  p.drawText(`Papelle Performance Benchmark — Page ${i + 1} of 200`, { x: 64, y: 720, size: 16, font });
   p.drawText('Virtualized rendering keeps memory bounded while scrolling large documents.', { x: 64, y: 690, size: 11, font });
 }
 const bigPath = resolve('test-fixtures/11-200pages.pdf');

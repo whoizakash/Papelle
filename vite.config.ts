@@ -10,14 +10,14 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
-        'icons/folio-icon.svg',
+        'icons/papelle-icon.svg',
         'fonts/*.ttf',
         'wasm/*',
         'tessdata/*',
       ],
       manifest: {
-        name: 'Folio — Private PDF Editor',
-        short_name: 'Folio',
+        name: 'Papelle — Private PDF Editor',
+        short_name: 'Papelle',
         description: 'Private, client-side, Apple-style PDF editor with seamless in-place text editing.',
         theme_color: '#F5F5F7',
         background_color: '#F5F5F7',
@@ -25,7 +25,7 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: '/icons/folio-icon.svg',
+            src: '/icons/papelle-icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any maskable',

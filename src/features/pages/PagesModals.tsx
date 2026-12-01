@@ -382,7 +382,7 @@ export const HeaderFooterModal: React.FC<ModalProps> = ({ open, onClose }) => {
           <span style={{ color: 'var(--text-secondary)' }}>Footer (Left)</span>
           <input
             type="text"
-            placeholder="e.g. Folio Export"
+            placeholder="e.g. Papelle Export"
             value={footerLeft}
             onChange={(e) => setFooterLeft(e.target.value)}
             className="rounded-xl px-3 py-2"
@@ -398,7 +398,7 @@ export const HeaderFooterModal: React.FC<ModalProps> = ({ open, onClose }) => {
             <span style={{ color: 'var(--text-secondary)' }}>Bates Prefix</span>
             <input
               type="text"
-              placeholder="FOLIO-"
+              placeholder="PAPELLE-"
               value={batesPrefix}
               onChange={(e) => setBatesPrefix(e.target.value)}
               className="rounded-xl px-3 py-2"

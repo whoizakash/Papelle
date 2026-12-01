@@ -132,21 +132,21 @@ body,
 }
 
 /* pdf.js text layer support */
-.folio-text-layer {
+.papelle-text-layer {
   position: absolute;
   inset: 0;
   overflow: hidden;
   line-height: 1;
   user-select: text;
 }
-.folio-text-layer span {
+.papelle-text-layer span {
   color: transparent;
   position: absolute;
   white-space: pre;
   transform-origin: 0% 0%;
   cursor: text;
 }
-.folio-text-layer span::selection {
+.papelle-text-layer span::selection {
   background: rgba(0, 122, 255, 0.24);
 }
 

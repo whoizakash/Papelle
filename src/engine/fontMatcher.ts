@@ -137,7 +137,7 @@ export async function registerEmbeddedFontInBrowser(
     return undefined;
   }
 
-  const cssName = `FolioEmb-${cleanName.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  const cssName = `PapelleEmb-${cleanName.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   try {
     const copy = new Uint8Array(ttfBytes);
     const face = new FontFace(cssName, copy);

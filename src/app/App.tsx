@@ -155,7 +155,7 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = exportName || fileName || 'folio-export.pdf';
+    a.download = exportName || fileName || 'papelle-export.pdf';
     a.click();
     URL.revokeObjectURL(url);
     markSaved();

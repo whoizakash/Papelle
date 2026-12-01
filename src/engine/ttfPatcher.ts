@@ -93,7 +93,7 @@ function buildCmapFormat4Table(uniToGid: Map<number, number>): Uint8Array {
 }
 
 function buildNameTable(fontName: string): Uint8Array {
-  const safeName = (fontName || 'FolioEmbedded').replace(/[^a-zA-Z0-9._-]/g, '') || 'FolioEmbedded';
+  const safeName = (fontName || 'PapelleEmbedded').replace(/[^a-zA-Z0-9._-]/g, '') || 'PapelleEmbedded';
   const enc = new Uint8Array(safeName.length * 2);
   for (let i = 0; i < safeName.length; i++) {
     enc[i * 2] = 0;
