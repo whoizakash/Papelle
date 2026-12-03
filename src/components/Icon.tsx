@@ -67,7 +67,8 @@ export type IconName =
   | 'layers'
   | 'bookmark'
   | 'warning'
-  | 'font';
+  | 'font'
+  | 'home';
 
 interface IconProps {
   name: IconName;
@@ -537,6 +538,12 @@ export const Icon: React.FC<IconProps> = ({
       return (
         <svg {...common}>
           <path d="M4 19L10.5 5 17 19M6.5 14h8M19 10v9M19 14c-1.5 0-3 1-3 2.5S17.5 19 19 19" />
+        </svg>
+      );
+    case 'home':
+      return (
+        <svg {...common}>
+          <path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4V14h-5v6.5h-4A1.5 1.5 0 0 1 4 19v-8.5z" />
         </svg>
       );
   }

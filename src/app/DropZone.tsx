@@ -1,49 +1,84 @@
 import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { PDFDocument } from 'pdf-lib';
-import { Icon, type IconName } from '../components/Icon';
-import { PillButton } from '../components/AppleUI';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { Icon } from '../components/Icon';
+import { PillButton, SPRING_CONFIG } from '../components/AppleUI';
 import { MAX_PDF_BYTES } from '../engine/fileValidation';
 import { useAppStore } from '../store/useAppStore';
 
-type QuickMode = 'annotate' | 'organize' | 'sign';
+async function buildSampleAgreementPdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
 
-const QUICK_MODES: Array<{
-  id: QuickMode;
-  label: string;
-  icon: IconName;
-  subtitle: string;
-}> = [
-  {
-    id: 'annotate',
-    label: 'Edit & Annotate',
-    icon: 'pencil',
-    subtitle: 'Edit existing PDF text in place, highlight passages, and mark up pages locally',
-  },
-  {
-    id: 'organize',
-    label: 'Merge & Reorder',
-    icon: 'pages',
-    subtitle: 'Combine files, extract sheets, rotate, and reorder pages on your device',
-  },
-  {
-    id: 'sign',
-    label: 'Fill & Sign',
-    icon: 'signature',
-    subtitle: 'Complete interactive form fields and place signatures without uploading',
-  },
-];
+  const sections = [
+    {
+      title: '1. Scope of Local Processing',
+      body: 'All document reviews, text edits, redactions, and signature placements occur locally inside your browser.',
+    },
+    {
+      title: '2. Payment & Delivery Schedule',
+      body: 'Invoices are issued upon milestone sign-off and payable within 15 business days of receipt via ACH transfer.',
+    },
+    {
+      title: '3. Confidentiality & Retention',
+      body: 'Files remain strictly on client-controlled hardware with zero server uploads or external telemetry.',
+    },
+    {
+      title: '4. Signatures & Execution',
+      body: 'Authorized representatives may fill fields, annotate clauses, and place signatures directly below.',
+    },
+  ];
 
-const FOLIO_LINES = [
-  { label: '1', text: 'Master Services Agreement' },
-  { label: '2', text: 'Payable within 15 business days of receipt' },
-  { label: '3', text: 'Client signature & date verified locally' },
-];
+  sections.forEach((sec, idx) => {
+    const page = doc.addPage([612, 792]);
+    page.drawText(`AGREEMENT · REF 2026-Q4`, {
+      x: 56,
+      y: 736,
+      size: 9,
+      font,
+      color: rgb(0.42, 0.44, 0.48),
+    });
+    page.drawText(`Page ${idx + 1} of ${sections.length}`, {
+      x: 492,
+      y: 736,
+      size: 9,
+      font,
+      color: rgb(0.42, 0.44, 0.48),
+    });
+    if (idx === 0) {
+      page.drawText('Master Services & Data Processing Agreement', {
+        x: 56,
+        y: 696,
+        size: 19,
+        font: bold,
+        color: rgb(0.11, 0.11, 0.12),
+      });
+    }
+    page.drawText(sec.title, {
+      x: 56,
+      y: idx === 0 ? 644 : 696,
+      size: 13,
+      font: bold,
+      color: rgb(0.11, 0.11, 0.12),
+    });
+    page.drawText(sec.body, {
+      x: 56,
+      y: idx === 0 ? 620 : 672,
+      size: 11,
+      font,
+      color: rgb(0.25, 0.25, 0.28),
+      maxWidth: 500,
+      lineHeight: 16,
+    });
+  });
+
+  return new Uint8Array(await doc.save());
+}
 
 export const DropZone: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [quickMode, setQuickMode] = useState<QuickMode>('annotate');
 
   const openPdfFile = useAppStore((s) => s.openPdfFile);
   const isLoading = useAppStore((s) => s.isLoading);
@@ -55,32 +90,19 @@ export const DropZone: React.FC = () => {
   const resolvedTheme = useAppStore((s) => s.resolvedTheme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
 
-  const applySelectedQuickMode = () => {
-    const state = useAppStore.getState();
-    if (quickMode === 'organize') {
-      state.setActiveTool('pages');
-    } else if (quickMode === 'sign') {
-      state.setActiveTool('annotate');
-      state.setAnnotateSubTool('signature');
-    } else {
-      state.setActiveTool('edit-text');
-    }
-  };
-
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
     if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-      useAppStore.setState({ errorMessage: 'Please choose a PDF file (.pdf)' });
+      useAppStore.setState({ errorMessage: 'Please choose a PDF file (.pdf).' });
       return;
     }
     if (file.size > MAX_PDF_BYTES) {
-      useAppStore.setState({ errorMessage: 'PDF file exceeds the 150 MB size limit' });
+      useAppStore.setState({ errorMessage: 'PDF file exceeds the 150 MB size limit.' });
       return;
     }
     const buf = new Uint8Array(await file.arrayBuffer());
     await openPdfFile(buf, file.name);
-    applySelectedQuickMode();
   };
 
   const handleBlankDocument = async () => {
@@ -88,14 +110,16 @@ export const DropZone: React.FC = () => {
     blank.addPage([612, 792]);
     const bytes = new Uint8Array(await blank.save());
     await openPdfFile(bytes, 'untitled.pdf');
-    applySelectedQuickMode();
   };
 
-  const activeModeMeta = QUICK_MODES.find((m) => m.id === quickMode) ?? QUICK_MODES[0];
+  const handleSampleAgreement = async () => {
+    const bytes = await buildSampleAgreementPdf();
+    await openPdfFile(bytes, 'sample-agreement.pdf');
+  };
 
   return (
     <div
-      className="h-full w-full overflow-y-auto select-none transition-colors duration-150"
+      className="h-full w-full overflow-y-auto select-none transition-colors duration-100"
       style={{ backgroundColor: 'var(--bg-home)', color: 'var(--home-text)' }}
       onDragOver={(e) => {
         e.preventDefault();
@@ -110,171 +134,127 @@ export const DropZone: React.FC = () => {
         void handleFiles(e.dataTransfer.files);
       }}
     >
-      <div className="mx-auto flex min-h-full max-w-[1160px] flex-col justify-between px-6 py-6 md:px-8">
-        {/* Quiet Top Navigation */}
+      <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-between px-4 py-6 md:px-6">
+        {/* Top Bar */}
         <header className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0"
-              style={{ color: 'var(--home-text)' }}
+            <div
+              className="flex h-8 w-8 items-center justify-center rounded-[2px]"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}
             >
-              <rect x="4" y="3" width="12" height="15" rx="2" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M8 18V20C8 20.55 8.45 21 9 21H19C19.55 21 20 20.55 20 20V8L16 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span className="text-[16px] font-medium tracking-[-0.01em]" style={{ color: 'var(--home-text)' }}>
+              <Icon name="pages" size={17} />
+            </div>
+            <span className="text-[16px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--home-text)' }}>
               Papelle
             </span>
           </div>
 
-          <nav aria-label="Primary" className="hidden md:flex items-center gap-6">
-            {QUICK_MODES.map((m) => {
-              const selected = quickMode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setQuickMode(m.id)}
-                  className="text-[14px] font-normal transition-colors duration-150 cursor-pointer focus-ring rounded-[6px] px-2 py-1"
-                  style={{ color: selected ? 'var(--home-text)' : 'var(--home-text-secondary)' }}
-                >
-                  {m.id === 'annotate' ? 'Workspace' : m.id === 'organize' ? 'Organize' : 'Sign'}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
             <span
-              className="hidden sm:inline-flex items-center gap-2 text-[13px]"
-              style={{ color: 'var(--home-text-muted)' }}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-2.5 py-1"
+              style={{
+                backgroundColor: 'var(--home-card)',
+                border: '1px solid var(--home-hairline)',
+              }}
             >
+              <Icon name="lock" size={13} className="text-[var(--accent)]" />
               <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: 'var(--success)' }}
-              />
-              <span>Local only</span>
+                className="font-mono-tech text-[11.5px] tracking-[0.03em]"
+                style={{ color: 'var(--home-text-secondary)' }}
+              >
+                LOCAL ONLY
+              </span>
             </span>
 
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[6px] transition-colors duration-150 hover:bg-[var(--home-raised)] focus-ring cursor-pointer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[2px] transition-colors duration-100 hover:bg-[var(--home-raised)] focus-ring cursor-pointer"
               style={{
                 backgroundColor: 'var(--home-card)',
                 border: '1px solid var(--home-hairline)',
-                color: 'var(--home-text-secondary)',
+                color: 'var(--home-text)',
               }}
             >
-              <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} size={16} />
+              <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} size={17} />
             </button>
           </div>
         </header>
 
-        {/* Main Asymmetric Hero Stage */}
-        <main className="py-12 md:py-16">
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
+        {/* Centered Dropzone Card + Capabilities */}
+        <main className="flex flex-col items-center justify-center gap-6 py-10 md:py-12">
+          <motion.article
+            id="dropzone-card"
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-12"
+            transition={SPRING_CONFIG}
+            className="w-full max-w-xl rounded-[4px] p-4 transition-colors duration-100 md:p-6"
+            style={{
+              backgroundColor: 'var(--home-card)',
+              border: '1px solid var(--home-hairline)',
+            }}
           >
-            {/* Left Column: Product Copy, Mode Tabs, Actions */}
-            <div className="flex flex-col items-start gap-6">
-              {/* Quiet Task Mode Switcher */}
+            <div
+              className="flex flex-col items-center rounded-[2px] border border-dashed px-6 py-10 text-center transition-colors duration-100 md:py-12"
+              style={{
+                backgroundColor: dragging ? 'var(--accent-soft)' : 'var(--bg-home)',
+                borderColor: dragging ? 'var(--accent)' : 'var(--home-hairline-strong)',
+              }}
+            >
               <div
-                className="inline-flex flex-wrap items-center gap-1 rounded-[8px] p-1"
-                role="group"
-                aria-label="Workspace mode"
-                style={{
-                  backgroundColor: 'var(--home-raised)',
-                  border: '1px solid var(--home-hairline)',
-                }}
+                className="mb-4 flex h-12 w-12 items-center justify-center rounded-[2px]"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
               >
-                {QUICK_MODES.map((m) => {
-                  const selected = quickMode === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setQuickMode(m.id)}
-                      className="inline-flex items-center gap-2 rounded-[6px] px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 focus-ring cursor-pointer"
-                      style={{
-                        backgroundColor: selected ? 'var(--home-card)' : 'transparent',
-                        color: selected ? 'var(--home-text)' : 'var(--home-text-secondary)',
-                        border: selected ? '1px solid var(--home-hairline-strong)' : '1px solid transparent',
-                      }}
-                    >
-                      <Icon name={m.icon} size={15} />
-                      <span>{m.label}</span>
-                    </button>
-                  );
-                })}
+                <Icon name="pages" size={22} />
               </div>
 
-              <div className="flex flex-col gap-3">
-                <h1
-                  className="text-[36px] font-medium leading-[1.06] tracking-[-0.025em] md:text-[52px]"
-                  style={{ color: 'var(--home-text)' }}
-                >
-                  Drop a PDF to begin
-                </h1>
-                <p
-                  className="max-w-[34rem] text-[16px] font-normal leading-[24px]"
-                  style={{ color: 'var(--home-text-secondary)' }}
-                >
-                  {activeModeMeta.subtitle}
-                </p>
-              </div>
+              <h1
+                className="text-[30px] font-semibold leading-[1.15] tracking-[-0.02em] md:text-[42px]"
+                style={{ color: 'var(--home-text)' }}
+              >
+                Drop a PDF to begin
+              </h1>
+              <p
+                className="mt-2 max-w-prose text-[15px] leading-[22px]"
+                style={{ color: 'var(--home-text-secondary)' }}
+              >
+                Private &amp; offline. Files stay on your device.
+              </p>
 
-              {/* Action Row: Single Primary + Single Secondary + Keycap */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <PillButton
+                  variant="primary"
+                  size="lg"
+                  icon="upload"
                   disabled={isLoading}
                   onClick={() => inputRef.current?.click()}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[8px] px-5 py-2.5 text-[14px] font-medium transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-40 focus-ring cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--on-accent)',
-                  }}
                 >
-                  <Icon name="upload" size={16} />
-                  <span>{isLoading ? 'Opening…' : 'Open PDF'}</span>
-                </button>
+                  {isLoading ? 'Opening…' : 'Open PDF'}
+                </PillButton>
+                <PillButton
+                  variant="secondary"
+                  size="lg"
+                  disabled={isLoading}
+                  onClick={() => void handleBlankDocument()}
+                >
+                  Start blank document
+                </PillButton>
+              </div>
 
+              <div className="mt-3 flex items-center justify-center gap-3">
                 <button
                   type="button"
                   disabled={isLoading}
-                  onClick={() => void handleBlankDocument()}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[8px] px-4 py-2.5 text-[14px] font-medium transition-colors duration-150 hover:bg-[var(--home-raised)] active:scale-[0.98] disabled:opacity-40 focus-ring cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--home-card)',
-                    color: 'var(--home-text)',
-                    border: '1px solid var(--home-hairline-strong)',
-                  }}
+                  onClick={() => void handleSampleAgreement()}
+                  className="text-[12px] font-medium hover:underline focus-ring rounded-[2px] cursor-pointer"
+                  style={{ color: 'var(--accent)' }}
                 >
-                  <span>Start blank document</span>
+                  Try sample agreement (4 pages)
                 </button>
-
-                <kbd
-                  className="font-mono-tech hidden sm:inline-flex h-7 items-center rounded-[4px] px-2 text-[12px]"
-                  style={{
-                    backgroundColor: 'var(--home-raised)',
-                    border: '1px solid var(--home-hairline)',
-                    color: 'var(--home-text-muted)',
-                  }}
-                  title="Shortcut: Cmd/Ctrl+O"
-                >
+                <span className="font-mono-tech text-[12px]" style={{ color: 'var(--home-text-secondary)' }}>
                   ⌘O
-                </kbd>
+                </span>
               </div>
 
               <input
@@ -291,9 +271,9 @@ export const DropZone: React.FC = () => {
               {errorMessage && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-[8px] px-3.5 py-2 text-[13px]"
+                  className="mt-5 flex items-center gap-2 rounded-[2px] px-3.5 py-2 text-[13px]"
                   style={{
-                    backgroundColor: 'rgba(186, 26, 26, 0.1)',
+                    backgroundColor: 'rgba(186, 26, 26, 0.12)',
                     border: '1px solid var(--danger)',
                     color: 'var(--danger)',
                   }}
@@ -302,190 +282,84 @@ export const DropZone: React.FC = () => {
                   <span>{errorMessage}</span>
                 </div>
               )}
-
-              {pendingRestore && (
-                <div
-                  className="flex w-full flex-wrap items-center justify-between gap-3 rounded-[12px] px-4 py-3 text-[13px]"
-                  style={{
-                    backgroundColor: 'var(--home-card)',
-                    border: '1px solid var(--home-hairline)',
-                  }}
-                >
-                  <span style={{ color: 'var(--home-text-secondary)' }}>
-                    Restore <strong style={{ color: 'var(--home-text)', fontWeight: 500 }}>{pendingRestore.fileName}</strong>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <PillButton variant="primary" size="sm" onClick={() => void restoreSavedSession()} className="rounded-[6px]">
-                      Restore
-                    </PillButton>
-                    <PillButton variant="ghost" size="sm" onClick={() => void dismissSavedSession()} className="rounded-[6px]">
-                      Dismiss
-                    </PillButton>
-                    <PillButton
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void clearLocalData()}
-                      className="rounded-[6px]"
-                      style={{ color: 'var(--danger)' }}
-                    >
-                      Clear local data
-                    </PillButton>
-                  </div>
-                </div>
-              )}
-
-              {/* Quiet Inline Capabilities — single column-aligned spec strip */}
-              <section
-                id="capabilities"
-                aria-label="Core capabilities"
-                className="grid w-full grid-cols-1 gap-4 pt-4 sm:grid-cols-3"
-                style={{ borderTop: '1px solid var(--home-hairline)' }}
-              >
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <Icon name="highlight" size={16} className="text-[var(--home-text-secondary)]" />
-                    <h2 className="text-[14px] font-medium" style={{ color: 'var(--home-text)' }}>
-                      Annotate &amp; edit
-                    </h2>
-                  </div>
-                  <p className="text-[13px] leading-[19px]" style={{ color: 'var(--home-text-muted)' }}>
-                    Edit text in place and mark up pages
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <Icon name="pages" size={16} className="text-[var(--home-text-secondary)]" />
-                    <h2 className="text-[14px] font-medium" style={{ color: 'var(--home-text)' }}>
-                      Merge &amp; split
-                    </h2>
-                  </div>
-                  <p className="text-[13px] leading-[19px]" style={{ color: 'var(--home-text-muted)' }}>
-                    Combine files or reorder sheets
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <Icon name="signature" size={16} className="text-[var(--home-text-secondary)]" />
-                    <h2 className="text-[14px] font-medium" style={{ color: 'var(--home-text)' }}>
-                      Fill &amp; sign
-                    </h2>
-                  </div>
-                  <p className="text-[13px] leading-[19px]" style={{ color: 'var(--home-text-muted)' }}>
-                    Complete fields and place signatures
-                  </p>
-                </div>
-              </section>
             </div>
+          </motion.article>
 
-            {/* Right Column: Tactile Paper Folio Dropzone Specimen */}
-            <article
-              id="dropzone-card"
-              onClick={() => !isLoading && inputRef.current?.click()}
-              className="relative cursor-pointer rounded-[14px] p-2 transition-colors duration-150"
+          {pendingRestore && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={SPRING_CONFIG}
+              className="flex w-full max-w-xl flex-wrap items-center justify-between gap-3 rounded-[4px] px-4 py-3 text-[13px]"
               style={{
                 backgroundColor: 'var(--home-card)',
-                border: dragging ? '1px solid var(--accent)' : '1px solid var(--home-hairline)',
+                border: '1px solid var(--home-hairline)',
               }}
             >
-              {/* Signature Registration Marks */}
-              <span aria-hidden="true" className="pointer-events-none absolute top-3 left-3 h-2.5 w-2.5 border-t border-l" style={{ borderColor: 'var(--home-text-muted)' }} />
-              <span aria-hidden="true" className="pointer-events-none absolute top-3 right-3 h-2.5 w-2.5 border-t border-r" style={{ borderColor: 'var(--home-text-muted)' }} />
-              <span aria-hidden="true" className="pointer-events-none absolute bottom-3 left-3 h-2.5 w-2.5 border-b border-l" style={{ borderColor: 'var(--home-text-muted)' }} />
-              <span aria-hidden="true" className="pointer-events-none absolute bottom-3 right-3 h-2.5 w-2.5 border-b border-r" style={{ borderColor: 'var(--home-text-muted)' }} />
-
-              <div
-                className="flex flex-col gap-5 rounded-[6px] border border-dashed p-6 transition-colors duration-150 md:p-8"
-                style={{
-                  backgroundColor: dragging ? 'var(--accent-soft)' : 'var(--bg-home)',
-                  borderColor: dragging ? 'var(--accent)' : 'var(--home-hairline-strong)',
-                }}
-              >
-                {/* Specimen Toolbar Header */}
-                <div
-                  className="flex items-center justify-between pb-3"
-                  style={{ borderBottom: '1px solid var(--home-hairline)' }}
+              <span style={{ color: 'var(--home-text-secondary)' }}>
+                Restore <strong style={{ color: 'var(--home-text)' }}>{pendingRestore.fileName}</strong>?
+              </span>
+              <div className="flex items-center gap-2">
+                <PillButton variant="primary" size="sm" onClick={() => void restoreSavedSession()}>
+                  Restore
+                </PillButton>
+                <PillButton variant="ghost" size="sm" onClick={() => void dismissSavedSession()}>
+                  Dismiss
+                </PillButton>
+                <PillButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void clearLocalData()}
+                  style={{ color: 'var(--danger)' }}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-tech text-[12px]" style={{ color: 'var(--home-text-secondary)' }}>
-                      agreement_q4.pdf
-                    </span>
-                  </div>
-                  <span className="font-mono-tech text-[12px]" style={{ color: 'var(--home-text-muted)' }}>
-                    4 pages · 100%
-                  </span>
-                </div>
-
-                {/* Tactile Paper Page Specimen */}
-                <div
-                  className="flex flex-col gap-4 rounded-[6px] p-5"
-                  style={{
-                    backgroundColor: 'var(--home-card)',
-                    border: '1px solid var(--home-hairline)',
-                  }}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[15px] font-medium" style={{ color: 'var(--home-text)' }}>
-                      Master Services Agreement
-                    </span>
-                    <span className="font-mono-tech text-[12px]" style={{ color: 'var(--home-text-muted)' }}>
-                      p. 1
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-2.5">
-                    {FOLIO_LINES.map((row, idx) => (
-                      <div key={row.label} className="flex items-center gap-3">
-                        <span className="font-mono-tech w-5 shrink-0 text-[11px]" style={{ color: 'var(--home-text-muted)' }}>
-                          {row.label}
-                        </span>
-                        <div
-                          className="flex-1 truncate rounded-[4px] px-2.5 py-1.5 text-[13px]"
-                          style={
-                            idx === 1
-                              ? {
-                                  backgroundColor: 'var(--accent-soft)',
-                                  border: '1px dashed var(--accent)',
-                                  color: 'var(--home-text)',
-                                }
-                              : {
-                                  backgroundColor: 'var(--home-raised)',
-                                  color: 'var(--home-text-secondary)',
-                                }
-                          }
-                        >
-                          {row.text}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div
-                    className="mt-1 flex items-center justify-between pt-3"
-                    style={{ borderTop: '1px solid var(--home-hairline)' }}
-                  >
-                    <span className="text-[12px]" style={{ color: 'var(--home-text-muted)' }}>
-                      Signature block
-                    </span>
-                    <span className="font-mono-tech text-[12px]" style={{ color: 'var(--home-text-secondary)' }}>
-                      2026-12-03
-                    </span>
-                  </div>
-                </div>
-
-                {/* Drop Prompt Footer */}
-                <div className="flex items-center justify-between text-[13px]" style={{ color: 'var(--home-text-secondary)' }}>
-                  <span>{dragging ? 'Release to open in workspace' : 'Drop any .pdf anywhere on this sheet'}</span>
-                  <Icon
-                    name="upload"
-                    size={16}
-                    className={dragging ? 'text-[var(--accent)]' : 'text-[var(--home-text-muted)]'}
-                  />
-                </div>
+                  Clear local data
+                </PillButton>
               </div>
-            </article>
-          </motion.div>
+            </motion.div>
+          )}
+
+          {/* Quiet Inline Capability Summary */}
+          <section
+            id="capabilities"
+            aria-label="Core capabilities"
+            className="grid w-full max-w-xl grid-cols-1 gap-4 pt-2 sm:grid-cols-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <Icon name="highlight" size={17} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+              <div className="flex flex-col gap-0.5">
+                <h2 className="text-[14px] font-medium" style={{ color: 'var(--home-text)' }}>
+                  Annotate &amp; edit
+                </h2>
+                <p className="text-[13px] leading-[19px]" style={{ color: 'var(--home-text-secondary)' }}>
+                  Highlight text, add notes, and mark up pages.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <Icon name="pages" size={17} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+              <div className="flex flex-col gap-0.5">
+                <h2 className="text-[14px] font-medium" style={{ color: 'var(--home-text)' }}>
+                  Merge &amp; split
+                </h2>
+                <p className="text-[13px] leading-[19px]" style={{ color: 'var(--home-text-secondary)' }}>
+                  Combine files, extract sheets, or reorder pages.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <Icon name="signature" size={17} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+              <div className="flex flex-col gap-0.5">
+                <h2 className="text-[14px] font-medium" style={{ color: 'var(--home-text)' }}>
+                  Fill &amp; sign
+                </h2>
+                <p className="text-[13px] leading-[19px]" style={{ color: 'var(--home-text-secondary)' }}>
+                  Complete form fields and place crisp signatures.
+                </p>
+              </div>
+            </div>
+          </section>
         </main>
 
         {/* Minimal Footer */}
@@ -494,10 +368,13 @@ export const DropZone: React.FC = () => {
           style={{ borderTop: '1px solid var(--home-hairline)' }}
         >
           <p className="text-[13px]" style={{ color: 'var(--home-text-secondary)' }}>
-            Papelle runs entirely in your browser — zero uploads, zero tracking
+            Papelle runs entirely in your browser. Zero uploads, zero tracking.
           </p>
-          <span className="font-mono-tech text-[12px]" style={{ color: 'var(--home-text-muted)' }}>
-            {isLoading ? 'Loading PDF' : 'Ready · Offline'}
+          <span
+            className="font-mono-tech text-[12px] tracking-[0.03em]"
+            style={{ color: 'var(--home-text-secondary)' }}
+          >
+            {isLoading ? 'LOADING · PDF' : 'READY · OFFLINE'}
           </span>
         </footer>
       </div>

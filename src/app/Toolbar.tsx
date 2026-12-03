@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { IconButton, PillButton, SegmentedControl } from '../components/AppleUI';
 import { MAX_PDF_BYTES } from '../engine/fileValidation';
+import { flushActiveTextEdit } from '../features/edit-text/textEditCallbacks';
 import { useAppStore } from '../store/useAppStore';
 import type { MainTool } from '../types/papelle';
 import { UndoHistoryModal } from './UndoHistoryModal';
@@ -40,6 +41,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
   const searchOpen = useAppStore((s) => s.searchOpen);
   const setSearchOpen = useAppStore((s) => s.setSearchOpen);
   const openPdfFile = useAppStore((s) => s.openPdfFile);
+  const closeDocument = useAppStore((s) => s.closeDocument);
   const showToast = useAppStore((s) => s.showToast);
 
   const handleOpenFile = async (files: FileList | null) => {
@@ -65,8 +67,26 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
       role="toolbar"
       aria-label="Document Toolbar"
     >
-      {/* Left: Sidebar & File */}
+      {/* Left: Home, Sidebar & File */}
       <div className="flex min-w-0 items-center gap-2">
+        <IconButton
+          icon="home"
+          label="Return to Home"
+          size={17}
+          onClick={async () => {
+            await flushActiveTextEdit();
+            closeDocument();
+          }}
+          style={{
+            border: '1px solid var(--hairline)',
+            backgroundColor: 'var(--bg-surface-low)',
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="h-4 w-[1px] shrink-0"
+          style={{ backgroundColor: 'var(--hairline)' }}
+        />
         <IconButton
           icon="sidebar"
           label="Toggle page thumbnails"
