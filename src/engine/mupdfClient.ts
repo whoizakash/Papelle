@@ -216,10 +216,6 @@ class MuPdfClient {
     });
   }
 
-  saveWithOptions(bytes: Uint8Array, options: string) {
-    return this.call<Uint8Array>({ type: 'saveWithOptions', bytes: new Uint8Array(bytes), options });
-  }
-
   eraseMarkups(
     bytes: Uint8Array,
     pageIndex: number,

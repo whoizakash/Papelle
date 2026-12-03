@@ -1,5 +1,6 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import type { OverlayObject } from '../types/papelle';
+import { decodeImageDataUrl } from './fileValidation';
 
 export interface SavedSession {
   id: 'current';
@@ -79,6 +80,7 @@ export async function clearSession(): Promise<void> {
 }
 
 export async function saveSignatureLocal(sig: SavedSignature): Promise<void> {
+  decodeImageDataUrl(sig.dataUrl);
   const db = await getDb();
   await db.put('signatures', sig);
 }
@@ -86,7 +88,15 @@ export async function saveSignatureLocal(sig: SavedSignature): Promise<void> {
 export async function loadSavedSignatures(): Promise<SavedSignature[]> {
   try {
     const db = await getDb();
-    return await db.getAll('signatures');
+    const all = await db.getAll('signatures');
+    return all.filter((sig) => {
+      try {
+        decodeImageDataUrl(sig.dataUrl);
+        return true;
+      } catch {
+        return false;
+      }
+    });
   } catch {
     return [];
   }

@@ -1,14 +1,19 @@
+const MAX_CMAP_CHARS = 512 * 1024;
+const MAX_BFRANGE_SPAN = 4096;
+const MAX_CMAP_ENTRIES = 65_535;
+
 export function parseToUnicodeCMap(toUnicode: string): Map<number, number> {
   const cidToUni = new Map<number, number>();
-  if (!toUnicode) return cidToUni;
+  if (!toUnicode || toUnicode.length > MAX_CMAP_CHARS) return cidToUni;
 
   // Parse beginbfchar ... endbfchar
   const bfcharBlocks = toUnicode.matchAll(/beginbfchar([\s\S]*?)endbfchar/g);
   for (const blk of bfcharBlocks) {
     for (const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) {
+      if (cidToUni.size >= MAX_CMAP_ENTRIES) return cidToUni;
       const cid = parseInt(m[1], 16);
       const uni = parseInt(m[2], 16);
-      if (uni >= 0x20 && uni <= 0xffff && !cidToUni.has(cid)) {
+      if (cid >= 0 && cid <= 0xffff && uni >= 0x20 && uni <= 0xffff && !cidToUni.has(cid)) {
         cidToUni.set(cid, uni);
       }
     }
@@ -21,9 +26,12 @@ export function parseToUnicodeCMap(toUnicode: string): Map<number, number> {
     // Array form: <start> <end> [<u1> <u2> ...]
     for (const m of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*\[([^\]]+)\]/g)) {
       const start = parseInt(m[1], 16);
-      const end = parseInt(m[2], 16);
+      const rawEnd = parseInt(m[2], 16);
+      if (!Number.isFinite(start) || !Number.isFinite(rawEnd) || start < 0 || rawEnd < start) continue;
+      const end = Math.min(rawEnd, 0xffff, start + MAX_BFRANGE_SPAN);
       const vals = Array.from(m[3].matchAll(/<([0-9a-fA-F]+)>/g)).map((x) => parseInt(x[1], 16));
       for (let cid = start, i = 0; cid <= end && i < vals.length; cid++, i++) {
+        if (cidToUni.size >= MAX_CMAP_ENTRIES) return cidToUni;
         if (vals[i] >= 0x20 && vals[i] <= 0xffff && !cidToUni.has(cid)) {
           cidToUni.set(cid, vals[i]);
         }
@@ -32,9 +40,14 @@ export function parseToUnicodeCMap(toUnicode: string): Map<number, number> {
     // Increment form: <start> <end> <uniStart>
     for (const m of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) {
       const start = parseInt(m[1], 16);
-      const end = parseInt(m[2], 16);
+      const rawEnd = parseInt(m[2], 16);
       let uni = parseInt(m[3], 16);
+      if (!Number.isFinite(start) || !Number.isFinite(rawEnd) || !Number.isFinite(uni) || start < 0 || rawEnd < start) {
+        continue;
+      }
+      const end = Math.min(rawEnd, 0xffff, start + MAX_BFRANGE_SPAN);
       for (let cid = start; cid <= end; cid++, uni++) {
+        if (cidToUni.size >= MAX_CMAP_ENTRIES) return cidToUni;
         if (uni >= 0x20 && uni <= 0xffff && !cidToUni.has(cid)) {
           cidToUni.set(cid, uni);
         }

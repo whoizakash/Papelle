@@ -1,6 +1,10 @@
 export const MAX_PDF_BYTES = 150 * 1024 * 1024; // 150 MB
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB
 export const MAX_FONT_BYTES = 15 * 1024 * 1024; // 15 MB
+export const MAX_CANVAS_DIM = 8192;
+export const MAX_CANVAS_PIXELS = 33_554_432;
+export const MIN_PAGE_PT = 36;
+export const MAX_PAGE_PT = 14_400; // PDF spec max 200 inches = 14,400 pt
 
 const ALLOWED_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 
@@ -151,6 +155,28 @@ export function decodeImageDataUrl(dataUrl: string): { mime: string; bytes: Uint
   }
   validateImageBytes(bytes, 'embedded-image');
   return { mime: match[1] === 'image/jpg' ? 'image/jpeg' : match[1], bytes };
+}
+
+export function sanitizeCssFontFamily(rawName: string, fallback = 'Liberation Sans'): string {
+  const cleaned = rawName
+    .replace(/[\u0000-\u001f\u007f"'\\;{}()]/g, '')
+    .trim()
+    .slice(0, 80);
+  return cleaned || fallback;
+}
+
+export function clampPageDimensionPt(value: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(MIN_PAGE_PT, Math.min(MAX_PAGE_PT, value));
+}
+
+export function clampRenderScale(widthPt: number, heightPt: number, desiredScale: number): number {
+  const safeW = Math.max(1, Number.isFinite(widthPt) ? widthPt : 612);
+  const safeH = Math.max(1, Number.isFinite(heightPt) ? heightPt : 792);
+  const baseScale = Number.isFinite(desiredScale) && desiredScale > 0 ? desiredScale : 1;
+  const maxByDim = Math.min(MAX_CANVAS_DIM / safeW, MAX_CANVAS_DIM / safeH);
+  const maxByArea = Math.sqrt(MAX_CANVAS_PIXELS / (safeW * safeH));
+  return Math.max(0.05, Math.min(baseScale, maxByDim, maxByArea));
 }
 
 export function triggerSafeBlobDownload(blob: Blob, filename: string, fallback = 'download.pdf'): void {

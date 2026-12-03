@@ -60,4 +60,17 @@ describe('ttfPatcher', () => {
     const verifyDoc = new mupdf.PDFDocument(outSaved);
     expect(verifyDoc.loadPage(0).search('Hold 321', {}).length).toBeGreaterThan(0);
   });
+
+  it('bounds huge crafted ToUnicode bfrange loops and oversized streams without hanging', () => {
+    const hugeRange = `
+      beginbfrange
+      <00000000> <FFFFFFFF> <0020>
+      endbfrange
+    `;
+    const map = parseToUnicodeCMap(hugeRange);
+    expect(map.size).toBeLessThanOrEqual(4097);
+
+    const oversized = 'A'.repeat(600 * 1024);
+    expect(parseToUnicodeCMap(oversized).size).toBe(0);
+  });
 });

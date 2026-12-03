@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { IconButton, PillButton } from '../../components/AppleUI';
 import { Icon } from '../../components/Icon';
 import { EDITOR_FONT_OPTIONS, toDisplayFontOption } from '../../engine/fontMatcher';
-import { validateFontBytes } from '../../engine/fileValidation';
+import { MAX_FONT_BYTES, sanitizeCssFontFamily, validateFontBytes } from '../../engine/fileValidation';
 import { useAppStore } from '../../store/useAppStore';
 import { getActiveTextEditActions, subscribeTextEditActions, type ActiveTextEditActions } from './textEditCallbacks';
 
@@ -39,10 +39,14 @@ export const TextInspector: React.FC = () => {
   const handleUploadFont = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
+    if (file.size > MAX_FONT_BYTES) {
+      showToast('Font file exceeds the 15 MB size limit');
+      return;
+    }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       validateFontBytes(bytes, file.name);
-      const name = file.name.replace(/\.(ttf|otf|woff2?)$/i, '');
+      const name = sanitizeCssFontFamily(file.name.replace(/\.(ttf|otf|woff2?)$/i, ''), 'CustomFont');
       const face = new FontFace(name, bytes);
       await face.load();
       document.fonts.add(face);

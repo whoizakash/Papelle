@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  clampPageDimensionPt,
+  clampRenderScale,
   decodeImageDataUrl,
   hasPdfMagicHeader,
+  sanitizeCssFontFamily,
   sanitizeDownloadFilename,
   sanitizeLinkUri,
   validateFontBytes,
@@ -53,5 +56,15 @@ describe('fileValidation', () => {
     expect(decoded.mime).toBe('image/png');
     expect(Array.from(decoded.bytes)).toEqual(Array.from(pngBytes));
     expect(() => decodeImageDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toThrow();
+  });
+
+  it('sanitizes CSS font-family strings and clamps page/canvas bounds', () => {
+    expect(sanitizeCssFontFamily('Bad"Font\\;{}()Name\n')).toBe('BadFontName');
+    expect(sanitizeCssFontFamily('";{}', 'Liberation Sans')).toBe('Liberation Sans');
+    expect(clampPageDimensionPt(Number.NaN, 612)).toBe(612);
+    expect(clampPageDimensionPt(999999, 612)).toBe(14400);
+    expect(clampPageDimensionPt(5, 612)).toBe(36);
+    const boundedScale = clampRenderScale(100000, 100000, 2);
+    expect(boundedScale * 100000).toBeLessThanOrEqual(8192);
   });
 });

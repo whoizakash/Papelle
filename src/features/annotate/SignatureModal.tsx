@@ -1,11 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ModalSheet, PillButton, SegmentedControl, Switch } from '../../components/AppleUI';
 import {
+  decodeImageDataUrl,
+  MAX_IMAGE_BYTES,
+  sanitizeDownloadFilename,
+  validateImageBytes,
+} from '../../engine/fileValidation';
+import {
   deleteSavedSignature,
   loadSavedSignatures,
   saveSignatureLocal,
   type SavedSignature,
 } from '../../engine/idbSession';
+import { useAppStore } from '../../store/useAppStore';
 
 interface SignatureModalProps {
   open: boolean;
@@ -109,13 +116,31 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
 
   const handleUpload = async (files: FileList | null) => {
     if (!files || !files[0]) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        void finalizeDataUrl(reader.result, files[0].name, 160, 60);
-      }
-    };
-    reader.readAsDataURL(files[0]);
+    const file = files[0];
+    const showToast = useAppStore.getState().showToast;
+    if (file.size > MAX_IMAGE_BYTES) {
+      showToast('Signature image exceeds 25 MB limit');
+      return;
+    }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const fmt = validateImageBytes(bytes, file.name);
+      const mime = fmt === 'jpeg' ? 'image/jpeg' : `image/${fmt}`;
+      const blob = new Blob([bytes], { type: mime });
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') resolve(reader.result);
+          else reject(new Error('Failed to read image'));
+        };
+        reader.onerror = () => reject(new Error('Failed to read image'));
+        reader.readAsDataURL(blob);
+      });
+      decodeImageDataUrl(dataUrl);
+      await finalizeDataUrl(dataUrl, sanitizeDownloadFilename(file.name, 'signature.png'), 160, 60);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unsupported signature image (use PNG, JPG, WebP, or GIF)');
+    }
   };
 
   const handleQuickStamp = async (text: string) => {
@@ -216,14 +241,14 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
 
         {tab === 'upload' && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-8" style={{ borderColor: 'var(--hairline-strong)' }}>
-            <p style={{ color: 'var(--text-secondary)' }}>Upload PNG, JPG, or SVG signature</p>
+            <p style={{ color: 'var(--text-secondary)' }}>Upload PNG, JPG, WebP, or GIF signature</p>
             <PillButton size="sm" icon="upload" onClick={() => fileRef.current?.click()}>
               Choose Image
             </PillButton>
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               className="hidden"
               onChange={(e) => {
                 void handleUpload(e.target.files);

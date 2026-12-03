@@ -1,6 +1,7 @@
 import fontkit from '@pdf-lib/fontkit';
 import { StandardFonts } from 'pdf-lib';
 import type { CustomFontEntry } from '../types/papelle';
+import { sanitizeCssFontFamily } from './fileValidation';
 
 export type BundledFontFamily =
   | 'Liberation Sans'
@@ -74,14 +75,15 @@ export function resolveBundledFontFamily(family: string): BundledFontFamily {
 }
 
 export function resolveEditorFontCssStack(family: string): string {
-  const opt = EDITOR_FONT_OPTIONS.find((o) => o.value.toLowerCase() === family.toLowerCase());
+  const safeFamily = sanitizeCssFontFamily(family);
+  const opt = EDITOR_FONT_OPTIONS.find((o) => o.value.toLowerCase() === safeFamily.toLowerCase());
   if (opt) return opt.cssStack;
-  if (family === 'Carlito') return '"Carlito", "Calibri", sans-serif';
-  if (family === 'Caladea') return '"Caladea", "Cambria", serif';
-  if (family === 'Liberation Serif') return '"Liberation Serif", "Times New Roman", serif';
-  if (family === 'Liberation Mono') return '"Liberation Mono", "Courier New", monospace';
-  if (family === 'Liberation Sans') return '"Liberation Sans", "Arial", sans-serif';
-  return `"${family}", "Liberation Sans", sans-serif`;
+  if (safeFamily === 'Carlito') return '"Carlito", "Calibri", sans-serif';
+  if (safeFamily === 'Caladea') return '"Caladea", "Cambria", serif';
+  if (safeFamily === 'Liberation Serif') return '"Liberation Serif", "Times New Roman", serif';
+  if (safeFamily === 'Liberation Mono') return '"Liberation Mono", "Courier New", monospace';
+  if (safeFamily === 'Liberation Sans') return '"Liberation Sans", "Arial", sans-serif';
+  return `"${safeFamily}", "Liberation Sans", sans-serif`;
 }
 
 const TTF_MAP: Record<BundledFontFamily, { regular: string; bold: string; italic: string; bolditalic: string }> = {
@@ -260,7 +262,7 @@ export function matchPdfFont(
         originalName: rawFontName,
         cleanName: clean,
         matchedFamily: customMatch.name,
-        cssFamily: `"${customMatch.familyCss}", sans-serif`,
+        cssFamily: `"${sanitizeCssFontFamily(customMatch.familyCss)}", sans-serif`,
         ttfFile: null,
         weight,
         isItalic,

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { IconButton, ModalSheet, PillButton } from '../../components/AppleUI';
 import { mupdfClient } from '../../engine/mupdfClient';
 import {
+  clampPageDimensionPt,
   MAX_IMAGE_BYTES,
   MAX_PDF_BYTES,
   sanitizeDownloadFilename,
@@ -287,11 +288,12 @@ export const CropResizeModal: React.FC<ModalProps> = ({ open, onClose }) => {
 
   const applyCrop = async () => {
     if (!pdfBytes) return;
+    const safeMargin = Math.max(0, Math.min(200, Number.isFinite(margin) ? margin : 0));
     const rect: [number, number, number, number] = [
-      margin,
-      margin,
-      Math.max(margin + 72, meta.widthPt - margin),
-      Math.max(margin + 72, meta.heightPt - margin),
+      safeMargin,
+      safeMargin,
+      Math.max(safeMargin + 72, meta.widthPt - safeMargin),
+      Math.max(safeMargin + 72, meta.heightPt - safeMargin),
     ];
     const next = await mupdfClient.cropPage(pdfBytes, currentPage, rect);
     await applyDocumentEdit(`Crop page ${currentPage + 1}`, next);
@@ -301,7 +303,12 @@ export const CropResizeModal: React.FC<ModalProps> = ({ open, onClose }) => {
 
   const applyResize = async () => {
     if (!pdfBytes) return;
-    const dims = preset === 'letter' ? [612, 792] : preset === 'a4' ? [595, 842] : [customW, customH];
+    const dims =
+      preset === 'letter'
+        ? [612, 792]
+        : preset === 'a4'
+          ? [595, 842]
+          : [clampPageDimensionPt(customW, 612), clampPageDimensionPt(customH, 792)];
     const targets = selectedPages.length ? selectedPages : [currentPage];
     const next = await mupdfClient.resizePages(pdfBytes, targets, dims[0], dims[1]);
     await applyDocumentEdit(`Resize ${targets.length} page(s)`, next);
@@ -342,8 +349,8 @@ export const CropResizeModal: React.FC<ModalProps> = ({ open, onClose }) => {
           </select>
           {preset === 'custom' && (
             <div className="flex gap-2">
-              <input type="number" value={customW} onChange={(e) => setCustomW(Number(e.target.value))} className="w-24 rounded-xl px-3 py-1.5" style={{ backgroundColor: 'var(--bg-control)', border: '0.5px solid var(--hairline)' }} />
-              <input type="number" value={customH} onChange={(e) => setCustomH(Number(e.target.value))} className="w-24 rounded-xl px-3 py-1.5" style={{ backgroundColor: 'var(--bg-control)', border: '0.5px solid var(--hairline)' }} />
+              <input type="number" min={36} max={14400} value={customW} onChange={(e) => setCustomW(Number(e.target.value))} className="w-24 rounded-xl px-3 py-1.5" style={{ backgroundColor: 'var(--bg-control)', border: '0.5px solid var(--hairline)' }} />
+              <input type="number" min={36} max={14400} value={customH} onChange={(e) => setCustomH(Number(e.target.value))} className="w-24 rounded-xl px-3 py-1.5" style={{ backgroundColor: 'var(--bg-control)', border: '0.5px solid var(--hairline)' }} />
             </div>
           )}
           <div className="flex justify-end pt-1">

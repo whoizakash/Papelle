@@ -1,6 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { GraphicBarrier, OutlineNode, PageMeta, RawTextItem } from '../types/papelle';
+import { clampRenderScale, sanitizeLinkUri } from './fileValidation';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/wasm/pdf.worker.min.mjs';
 
@@ -52,8 +53,11 @@ export async function renderPdfJsPage(
   if (shouldCancel?.()) {
     return { width: 0, height: 0, cancel: () => {} };
   }
-  const viewport = page.getViewport({ scale });
-  const renderViewport = page.getViewport({ scale: scale * dpr });
+  const baseViewport = page.getViewport({ scale: 1 });
+  const safeScale = clampRenderScale(baseViewport.width, baseViewport.height, scale);
+  const safeCombined = clampRenderScale(baseViewport.width, baseViewport.height, safeScale * dpr);
+  const viewport = page.getViewport({ scale: safeScale });
+  const renderViewport = page.getViewport({ scale: safeCombined });
 
   const targetW = Math.max(1, Math.floor(renderViewport.width));
   const targetH = Math.max(1, Math.floor(renderViewport.height));
@@ -351,7 +355,7 @@ export async function getDocumentOutline(doc: PDFDocumentProxy): Promise<Outline
       return {
         title: item.title,
         pageIndex,
-        url: item.url ?? undefined,
+        url: item.url ? (sanitizeLinkUri(item.url) ?? undefined) : undefined,
         items: children,
       };
     };

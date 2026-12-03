@@ -13,7 +13,7 @@ import {
 } from '../../engine/fontMatcher';
 import { groupTextItemsIntoBlocks } from '../../engine/textGrouper';
 import { commitTextBlockEdit } from '../../engine/textEditor';
-import { sanitizeLinkUri } from '../../engine/fileValidation';
+import { sanitizeCssFontFamily, sanitizeLinkUri } from '../../engine/fileValidation';
 import { useAppStore } from '../../store/useAppStore';
 import type { TextBlock } from '../../types/papelle';
 import {
@@ -89,8 +89,10 @@ function buildCssFontStack(parts: {
 }): string {
   const list: string[] = [];
   const pushUnique = (val?: string) => {
-    if (!val || list.includes(val)) return;
-    list.push(val);
+    if (!val) return;
+    const safe = sanitizeCssFontFamily(val, '');
+    if (!safe || list.includes(safe)) return;
+    list.push(safe);
   };
   pushUnique(parts.cssFontFamily);
   pushUnique(parts.pdfJsFontName);
@@ -926,6 +928,26 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
                 dir={activeTextDraft.dir}
                 aria-label="Edit PDF text block"
                 onClick={(e) => e.stopPropagation()}
+                onPaste={(e) => {
+                  e.preventDefault();
+                  const plain = e.clipboardData.getData('text/plain');
+                  if (!plain) return;
+                  const sel = window.getSelection();
+                  if (sel && sel.rangeCount > 0) {
+                    const range = sel.getRangeAt(0);
+                    range.deleteContents();
+                    const node = document.createTextNode(plain);
+                    range.insertNode(node);
+                    range.setStartAfter(node);
+                    range.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                  }
+                  setActiveTextDraft({
+                    ...activeTextDraft,
+                    newText: e.currentTarget.innerText,
+                  });
+                }}
               onInput={(e) => {
                 setActiveTextDraft({
                   ...activeTextDraft,

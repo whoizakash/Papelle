@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import type * as MuPdfNS from 'mupdf';
+import { clampPageDimensionPt, clampRenderScale, sanitizeLinkUri } from '../engine/fileValidation';
 import { repairSubsetTtfWithToUnicode } from '../engine/ttfPatcher';
 
 let mupdfMod: typeof MuPdfNS | null = null;
@@ -64,8 +65,7 @@ export type MuPdfRequest =
       points: [number, number][];
       radius: number;
       types: string[];
-    }
-  | { id: number; type: 'saveWithOptions'; bytes: Uint8Array; options: string };
+    };
 
 function openPdf(mupdf: typeof MuPdfNS, bytes: Uint8Array, password?: string) {
   const doc = new mupdf.PDFDocument(bytes);
@@ -159,7 +159,9 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
 
       case 'insertBlankPage': {
         const doc = openPdf(mupdf, req.bytes);
-        const pageObj = doc.addPage([0, 0, req.width, req.height], 0, {}, '');
+        const w = clampPageDimensionPt(req.width, 612);
+        const h = clampPageDimensionPt(req.height, 792);
+        const pageObj = doc.addPage([0, 0, w, h], 0, {}, '');
         doc.insertPage(req.afterIndex + 1, pageObj);
         const out = pdfBufferToUint8(doc.saveToBuffer(''));
         self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);
@@ -207,14 +209,16 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
 
       case 'resizePages': {
         const doc = openPdf(mupdf, req.bytes);
+        const targetW = clampPageDimensionPt(req.width, 612);
+        const targetH = clampPageDimensionPt(req.height, 792);
         for (const idx of req.pageIndices) {
           const page = doc.loadPage(idx);
           const bounds = page.getBounds();
           const curW = bounds[2] - bounds[0];
           const curH = bounds[3] - bounds[1];
           if (curW > 0 && curH > 0) {
-            page.setPageBox('MediaBox', [0, 0, req.width, req.height]);
-            page.setPageBox('CropBox', [0, 0, req.width, req.height]);
+            page.setPageBox('MediaBox', [0, 0, targetW, targetH]);
+            page.setPageBox('CropBox', [0, 0, targetW, targetH]);
           }
         }
         const out = pdfBufferToUint8(doc.saveToBuffer(''));
@@ -259,11 +263,16 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
       }
 
       case 'encrypt': {
+        if (/[\u0000]/.test(req.userPassword) || /[\u0000]/.test(req.ownerPassword)) {
+          throw new Error('Password cannot contain null characters.');
+        }
         const doc = openPdf(mupdf, req.bytes);
-        const esc = (s: string) => s.replace(/,/g, '\\,');
-        const opts = `encrypt=aes-256,user-password=${esc(req.userPassword)},owner-password=${esc(
-          req.ownerPassword || req.userPassword
-        )}`;
+        const ownerPw = req.ownerPassword || req.userPassword;
+        const opts = {
+          encrypt: 'aes-256',
+          'user-password': req.userPassword,
+          'owner-password': ownerPw,
+        } as unknown as string;
         const out = pdfBufferToUint8(doc.saveToBuffer(opts));
         self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);
         break;
@@ -295,12 +304,23 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
 
       case 'stripMetadata': {
         const doc = openPdf(mupdf, req.bytes);
-        for (const key of ['info:Title', 'info:Author', 'info:Subject', 'info:Keywords', 'info:Creator', 'info:Producer']) {
-          doc.setMetaData(key, '');
+        const trailer = doc.getTrailer();
+        const info = trailer.get('Info')?.resolve?.();
+        if (info && !info.isNull() && info.isDictionary()) {
+          const keys: string[] = [];
+          info.forEach((_, k) => keys.push(String(k)));
+          for (const k of keys) {
+            info.delete(k);
+          }
         }
-        const catalog = doc.getTrailer().get('Root').resolve();
-        if (catalog.get('Metadata') && !catalog.get('Metadata').isNull()) {
-          catalog.delete('Metadata');
+        if (trailer.get('Info') && !trailer.get('Info').isNull()) {
+          trailer.delete('Info');
+        }
+        const catalog = trailer.get('Root').resolve();
+        for (const catalogKey of ['Metadata', 'PieceInfo', 'Info']) {
+          if (catalog.get(catalogKey) && !catalog.get(catalogKey).isNull()) {
+            catalog.delete(catalogKey);
+          }
         }
         const out = pdfBufferToUint8(doc.saveToBuffer('garbage=deduplicate'));
         self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);
@@ -591,7 +611,13 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
               if (!clean || seen.has(clean)) return;
 
               const tuObj = val.get('ToUnicode');
-              const toUnicode = !tuObj.isNull() && tuObj.isStream() ? tuObj.readStream().asString() : '';
+              let toUnicode = '';
+              if (!tuObj.isNull() && tuObj.isStream()) {
+                const rawTu = tuObj.readStream().asUint8Array();
+                if (rawTu.byteLength <= 512 * 1024) {
+                  toUnicode = new TextDecoder('latin1').decode(rawTu);
+                }
+              }
 
               let desc = val.get('FontDescriptor');
               let cidToGidBytes: Uint8Array | undefined;
@@ -695,7 +721,12 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
         const docB = openPdf(mupdf, req.bytesB);
         const pageA = docA.loadPage(Math.min(req.pageIndex, docA.countPages() - 1));
         const pageB = docB.loadPage(Math.min(req.pageIndex, docB.countPages() - 1));
-        const mat = mupdf.Matrix.scale(req.scale, req.scale);
+        const bA = pageA.getBounds();
+        const bB = pageB.getBounds();
+        const maxW = Math.max(1, bA[2] - bA[0], bB[2] - bB[0]);
+        const maxH = Math.max(1, bA[3] - bA[1], bB[3] - bB[1]);
+        const safeScale = clampRenderScale(maxW, maxH, req.scale);
+        const mat = mupdf.Matrix.scale(safeScale, safeScale);
         const pixA = pageA.toPixmap(mat, mupdf.ColorSpace.DeviceRGB, false, true);
         const pixB = pageB.toPixmap(mat, mupdf.ColorSpace.DeviceRGB, false, true);
         const w = Math.max(pixA.getWidth(), pixB.getWidth());
@@ -745,15 +776,11 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
         const doc = openPdf(mupdf, req.bytes);
         const page = doc.loadPage(req.pageIndex);
         if (req.annotType === 'Link' && req.uri) {
-          const trimmed = req.uri.trim();
-          const safe =
-            /^#page=\d+$/i.test(trimmed) ||
-            /^https?:\/\//i.test(trimmed) ||
-            /^mailto:/i.test(trimmed);
-          if (!safe) {
+          const safeUrl = sanitizeLinkUri(req.uri);
+          if (!safeUrl) {
             throw new Error('Blocked unsafe link URL scheme (allowed: http, https, mailto, #page=N)');
           }
-          page.createLink(req.rect, trimmed);
+          page.createLink(req.rect, safeUrl);
           page.update();
           const out = pdfBufferToUint8(doc.saveToBuffer(''));
           self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);
@@ -918,13 +945,6 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
           const empty = new Uint8Array(0);
           self.postMessage({ id: req.id, ok: true, data: { bytes: empty, removedCount: 0 } }, [empty.buffer]);
         }
-        break;
-      }
-
-      case 'saveWithOptions': {
-        const doc = openPdf(mupdf, req.bytes);
-        const out = pdfBufferToUint8(doc.saveToBuffer(req.options));
-        self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);
         break;
       }
     }

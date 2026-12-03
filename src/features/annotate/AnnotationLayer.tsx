@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { hexToTuple } from '../../engine/annotEngine';
-import { sanitizeLinkUri } from '../../engine/fileValidation';
+import { sanitizeCssFontFamily, sanitizeLinkUri } from '../../engine/fileValidation';
 import { mupdfClient } from '../../engine/mupdfClient';
 import { useAppStore } from '../../store/useAppStore';
 import type { OverlayObject } from '../../types/papelle';
@@ -1034,6 +1034,22 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
                   contentEditable
                   suppressContentEditableWarning
                   onPointerDown={(e) => e.stopPropagation()}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    const plain = e.clipboardData.getData('text/plain');
+                    if (!plain) return;
+                    const sel = window.getSelection();
+                    if (sel && sel.rangeCount > 0) {
+                      const range = sel.getRangeAt(0);
+                      range.deleteContents();
+                      const node = document.createTextNode(plain);
+                      range.insertNode(node);
+                      range.setStartAfter(node);
+                      range.collapse(true);
+                      sel.removeAllRanges();
+                      sel.addRange(range);
+                    }
+                  }}
                   onBlur={(e) => {
                     const text = e.currentTarget.innerText;
                     commitOverlaysChange(
@@ -1044,7 +1060,7 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
                   style={{
                     width: '100%',
                     fontSize: (ov.fontSize ?? 13) * scale,
-                    fontFamily: `"${ov.fontFamily || 'Liberation Sans'}", sans-serif`,
+                    fontFamily: `"${sanitizeCssFontFamily(ov.fontFamily || 'Liberation Sans')}", sans-serif`,
                     color: ov.color || '#1D1D1F',
                     outline: 'none',
                   }}
