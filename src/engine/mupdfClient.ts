@@ -28,7 +28,15 @@ class MuPdfClient {
       };
       this.worker.onerror = (err) => {
         for (const call of this.pending.values()) {
-          call.reject(err);
+          call.reject(err instanceof ErrorEvent ? new Error(err.message || 'MuPDF worker crashed') : err);
+        }
+        this.pending.clear();
+        this.worker?.terminate();
+        this.worker = null;
+      };
+      this.worker.onmessageerror = () => {
+        for (const call of this.pending.values()) {
+          call.reject(new Error('Failed to decode response from MuPDF worker'));
         }
         this.pending.clear();
       };

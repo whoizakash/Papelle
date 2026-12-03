@@ -18,6 +18,10 @@ export async function loadPdfJsDocument(
     cMapPacked: true,
     standardFontDataUrl: '/standard_fonts/',
     useSystemFonts: false,
+    isEvalSupported: false,
+    enableXfa: false,
+    disableRange: true,
+    disableStream: true,
   });
   return await loadingTask.promise;
 }
