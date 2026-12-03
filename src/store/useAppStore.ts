@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { sileo } from 'sileo';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type {
   AnnotateSubTool,
@@ -86,8 +87,8 @@ interface AppState {
   redoStack: DocumentCommand[];
 
   // Toast status
-  toast: string | null;
   localAutosaveEnabled: boolean;
+  wasPasswordProtected: boolean;
 
   // Actions
   setLocalAutosaveEnabled: (enabled: boolean) => Promise<void>;
@@ -139,7 +140,7 @@ interface AppState {
   dismissSavedSession: () => Promise<void>;
   clearLocalData: () => Promise<void>;
   markSaved: () => void;
-  showToast: (msg: string) => void;
+  showToast: (msg: string, variant?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
 function disposePdfDoc(doc: PDFDocumentProxy | null) {
@@ -178,8 +179,13 @@ const initialResolved = resolveTheme(initialThemeMode);
 applyThemeToDom(initialResolved);
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
-function scheduleAutosave(fileName: string, bytes: Uint8Array | null, overlays: OverlayObject[]) {
-  if (!bytes || !isLocalAutosaveEnabled()) return;
+function scheduleAutosave(
+  fileName: string,
+  bytes: Uint8Array | null,
+  overlays: OverlayObject[],
+  wasPasswordProtected = false
+) {
+  if (!bytes || !isLocalAutosaveEnabled() || wasPasswordProtected) return;
   if (autosaveTimer) clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => {
     if (isLocalAutosaveEnabled()) {
@@ -236,15 +242,15 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   undoStack: [],
   redoStack: [],
-  toast: null,
   localAutosaveEnabled: isLocalAutosaveEnabled(),
+  wasPasswordProtected: false,
 
   setLocalAutosaveEnabled: async (enabled) => {
     setLocalAutosaveOptIn(enabled);
     set({ localAutosaveEnabled: enabled });
     if (enabled) {
-      const { fileName, pdfBytes, overlays } = get();
-      if (pdfBytes && fileName) {
+      const { fileName, pdfBytes, overlays, wasPasswordProtected } = get();
+      if (pdfBytes && fileName && !wasPasswordProtected) {
         await saveSession({ fileName, bytes: pdfBytes, overlays });
       }
     } else {
@@ -364,6 +370,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       const prevDoc = get().pdfDoc;
       disposePdfDoc(prevDoc);
 
+      const isPasswordProtectedDoc = Boolean(password || inspect.decryptedBytes);
+
       set({
         fileName: safeName,
         pdfBytes: workingBytes,
@@ -384,8 +392,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         isLoading: false,
         isDirty: false,
         errorMessage: null,
+        wasPasswordProtected: isPasswordProtectedDoc,
       });
-      scheduleAutosave(safeName, workingBytes, []);
+      if (isPasswordProtectedDoc) {
+        await clearSession();
+      } else {
+        scheduleAutosave(safeName, workingBytes, [], false);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to open this PDF.';
       set({
@@ -403,7 +416,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   cancelPasswordPrompt: () => set({ passwordPrompt: null }),
 
-  closeDocument: () => {
+    closeDocument: () => {
     disposePdfDoc(get().pdfDoc);
     set({
       fileName: '',
@@ -420,6 +433,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       redoStack: [],
       isDirty: false,
       errorMessage: null,
+      wasPasswordProtected: false,
     });
   },
 
@@ -466,7 +480,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     setTimeout(() => disposePdfDoc(pdfDoc), 0);
 
-    scheduleAutosave(fileName, nextBytes, finalOverlays);
+    scheduleAutosave(fileName, nextBytes, finalOverlays, get().wasPasswordProtected);
   },
 
   silentApplyTextEdit: async (cmdId, label, nextBytes, baseBytes) => {
@@ -502,7 +516,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
 
     setTimeout(() => disposePdfDoc(pdfDoc), 0);
-    scheduleAutosave(fileName, nextBytes, overlays);
+    scheduleAutosave(fileName, nextBytes, overlays, get().wasPasswordProtected);
   },
 
   revertSilentTextEdit: async (cmdId, baseBytes) => {
@@ -519,7 +533,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       };
     });
     setTimeout(() => disposePdfDoc(pdfDoc), 0);
-    scheduleAutosave(fileName, baseBytes, overlays);
+    scheduleAutosave(fileName, baseBytes, overlays, get().wasPasswordProtected);
   },
 
   commitOverlaysChange: (label, nextOverlays) => {
@@ -539,7 +553,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       redoStack: [],
       isDirty: true,
     }));
-    scheduleAutosave(fileName, pdfBytes, nextOverlays);
+    scheduleAutosave(fileName, pdfBytes, nextOverlays, get().wasPasswordProtected);
   },
 
   setSelectedOverlayIds: (ids) => set({ selectedOverlayIds: ids }),
@@ -603,7 +617,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         activeTextDraft: null,
       });
     }
-    scheduleAutosave(fileName, cmd.beforeBytes, nextOverlays);
+    scheduleAutosave(fileName, cmd.beforeBytes, nextOverlays, get().wasPasswordProtected);
     get().showToast(`Undid ${cmd.label}`);
   },
 
@@ -646,7 +660,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         activeTextDraft: null,
       });
     }
-    scheduleAutosave(fileName, cmd.afterBytes, nextOverlays);
+    scheduleAutosave(fileName, cmd.afterBytes, nextOverlays, get().wasPasswordProtected);
     get().showToast(`Redid ${cmd.label}`);
   },
 
@@ -688,11 +702,39 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   markSaved: () => set({ isDirty: false }),
 
-  showToast: (msg) => {
-    set({ toast: msg });
-    setTimeout(() => {
-      if (get().toast === msg) set({ toast: null });
-    }, 2600);
+  showToast: (msg, variant) => {
+    const inferredVariant =
+      variant ??
+      (/exceed|invalid|unsupported|not a supported|not valid|not found|unable to|failed|could not|error|blocked|must keep|enter a valid|please choose|skipped|incorrect/i.test(
+        msg
+      )
+        ? 'error'
+        : /^running local ocr/i.test(msg)
+          ? 'info'
+          : 'success');
+
+    const payload =
+      msg.length > 38
+        ? {
+            title:
+              inferredVariant === 'error'
+                ? 'Action blocked'
+                : inferredVariant === 'info'
+                  ? 'Working locally'
+                  : 'Done',
+            description: msg,
+          }
+        : { title: msg };
+
+    if (inferredVariant === 'error') {
+      sileo.error(payload);
+    } else if (inferredVariant === 'info') {
+      sileo.info(payload);
+    } else if (inferredVariant === 'warning') {
+      sileo.warning(payload);
+    } else {
+      sileo.success(payload);
+    }
   },
 }));
 

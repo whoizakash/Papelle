@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import 'sileo/styles.css';
 @import '@fontsource/dancing-script/400.css';
 @import '@fontsource/dancing-script/700.css';
 @import './styles/fonts.css';
@@ -12,14 +13,14 @@
   --font-ui: 'Overused Grotesk', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --bg-canvas: #eaecef;
-  --bg-home: #f7f5f0;
+  --bg-home: #f8f9fa;
   --home-card: #ffffff;
-  --home-raised: #efeae0;
-  --home-text: #1c1a17;
-  --home-text-secondary: #58534c;
-  --home-text-muted: #767067;
-  --home-hairline: rgba(28, 26, 23, 0.1);
-  --home-hairline-strong: rgba(28, 26, 23, 0.18);
+  --home-raised: #f1f3f5;
+  --home-text: #1c1c1e;
+  --home-text-secondary: #4a4a52;
+  --home-text-muted: #6e6e77;
+  --home-hairline: #d0d3d9;
+  --home-hairline-strong: #d0d3d9;
   --bg-shell: #ffffff;
   --bg-surface: #ffffff;
   --bg-surface-low: #f1f3f5;
@@ -49,14 +50,14 @@
 
 :root[data-theme='dark'] {
   --bg-canvas: #1c1c1e;
-  --bg-home: #141413;
-  --home-card: #1b1b19;
-  --home-raised: #242320;
-  --home-text: #efece6;
-  --home-text-secondary: #a5a098;
-  --home-text-muted: #7b7770;
-  --home-hairline: rgba(239, 236, 230, 0.09);
-  --home-hairline-strong: rgba(239, 236, 230, 0.17);
+  --bg-home: #1c1c1e;
+  --home-card: #2a2a2d;
+  --home-raised: #323236;
+  --home-text: #f2f2f4;
+  --home-text-secondary: #a1a1a8;
+  --home-text-muted: #a1a1a8;
+  --home-hairline: #3a3a3e;
+  --home-hairline-strong: #3a3a3e;
   --bg-shell: #2a2a2d;
   --bg-surface: #2a2a2d;
   --bg-surface-low: #232326;
@@ -180,9 +181,29 @@ body,
 }
 
 @media print {
-  .no-print {
+  .no-print,
+  [data-sileo-viewport] {
     display: none !important;
   }
+}
+
+[data-sileo-viewport][data-position] {
+  z-index: 80;
+}
+
+[data-sileo-viewport] [data-sileo-title] {
+  font-family: var(--font-ui);
+  text-transform: none;
+}
+
+[data-sileo-viewport][data-theme='light'] [data-sileo-description] {
+  font-family: var(--font-ui);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+[data-sileo-viewport][data-theme='dark'] [data-sileo-description] {
+  font-family: var(--font-ui);
+  color: rgba(0, 0, 0, 0.84);
 }
 
 @media (prefers-reduced-motion: reduce) {

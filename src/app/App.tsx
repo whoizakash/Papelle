@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Toaster } from 'sileo';
 import { useAppStore } from '../store/useAppStore';
 import { DropZone } from './DropZone';
 import { Toolbar } from './Toolbar';
@@ -17,7 +18,6 @@ import { runLocalOcrOnPage } from '../engine/ocrClient';
 import { PasswordModal } from './PasswordModal';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { ModalSheet, PillButton, SPRING_CONFIG } from '../components/AppleUI';
-import { Icon } from '../components/Icon';
 import { mupdfClient } from '../engine/mupdfClient';
 import { sanitizeDownloadFilename, triggerSafeBlobDownload } from '../engine/fileValidation';
 
@@ -28,7 +28,7 @@ export const App: React.FC = () => {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
   const activeTool = useAppStore((s) => s.activeTool);
   const isDirty = useAppStore((s) => s.isDirty);
-  const toast = useAppStore((s) => s.toast);
+  const resolvedTheme = useAppStore((s) => s.resolvedTheme);
   const setZoom = useAppStore((s) => s.setZoom);
   const scale = useAppStore((s) => s.scale);
   const checkSavedSession = useAppStore((s) => s.checkSavedSession);
@@ -325,21 +325,12 @@ export const App: React.FC = () => {
         </div>
       </ModalSheet>
 
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            transition={SPRING_CONFIG}
-            role="status"
-            className="glass-popover fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-[4px] px-4 py-2 text-[13px] font-medium"
-          >
-            <Icon name="check" size={15} className="text-[var(--success)]" />
-            <span>{toast}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Toaster
+        position="bottom-center"
+        theme={resolvedTheme}
+        offset={{ bottom: 18 }}
+        options={{ duration: 2800 }}
+      />
     </div>
   );
 };
