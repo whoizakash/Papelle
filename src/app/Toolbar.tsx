@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { IconButton, PillButton, SegmentedControl } from '../components/AppleUI';
+import { MAX_PDF_BYTES } from '../engine/fileValidation';
 import { useAppStore } from '../store/useAppStore';
 import type { MainTool } from '../types/papelle';
 import { UndoHistoryModal } from './UndoHistoryModal';
@@ -39,12 +40,23 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
   const searchOpen = useAppStore((s) => s.searchOpen);
   const setSearchOpen = useAppStore((s) => s.setSearchOpen);
   const openPdfFile = useAppStore((s) => s.openPdfFile);
+  const showToast = useAppStore((s) => s.showToast);
 
   const handleOpenFile = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const f = files[0];
+    if (!f.name.toLowerCase().endsWith('.pdf') && f.type !== 'application/pdf') {
+      showToast('Please choose a valid PDF file (.pdf)');
+      return;
+    }
+    if (f.size > MAX_PDF_BYTES) {
+      showToast('PDF file exceeds the 150 MB size limit');
+      return;
+    }
     const bytes = new Uint8Array(await f.arrayBuffer());
     await openPdfFile(bytes, f.name);
+    const err = useAppStore.getState().errorMessage;
+    if (err) showToast(err);
   };
 
   return (

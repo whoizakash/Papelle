@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PillButton } from '../../components/AppleUI';
 import { mupdfClient } from '../../engine/mupdfClient';
+import { triggerSafeBlobDownload } from '../../engine/fileValidation';
 import { useAppStore } from '../../store/useAppStore';
 import { computeDeletedIndices, computeDuplicatedIndices } from './pageOps';
 import { CropResizeModal, HeaderFooterModal, MergeModal, SplitModal } from './PagesModals';
@@ -53,12 +54,7 @@ export const PagesContextualBar: React.FC = () => {
   const handleExtract = async () => {
     const extracted = await mupdfClient.extractPages(pdfBytes, targets);
     const blob = new Blob([new Uint8Array(extracted)], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fileName.replace(/\.pdf$/i, '')}-extracted.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerSafeBlobDownload(blob, `${fileName.replace(/\.pdf$/i, '')}-extracted.pdf`, 'extracted.pdf');
     showToast(`Extracted ${targets.length} page(s)`);
   };
 

@@ -1,6 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { IconButton, ModalSheet, PillButton } from '../../components/AppleUI';
 import { mupdfClient } from '../../engine/mupdfClient';
+import {
+  MAX_IMAGE_BYTES,
+  MAX_PDF_BYTES,
+  sanitizeDownloadFilename,
+  triggerSafeBlobDownload,
+  validateImageBytes,
+  validatePdfInput,
+} from '../../engine/fileValidation';
 import { useAppStore } from '../../store/useAppStore';
 import {
   applyHeaderFooterBates,
@@ -39,18 +47,32 @@ export const MergeModal: React.FC<ModalProps> = ({ open, onClose }) => {
     if (!files) return;
     const added: MergeItem[] = [];
     for (const file of Array.from(files)) {
-      const raw = new Uint8Array(await file.arrayBuffer());
-      const pdf =
-        file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf'
-          ? raw
-          : await imageBytesToPdfBytes(raw, file.name || file.type);
-      added.push({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        name: file.name,
-        bytes: pdf,
-      });
+      try {
+        const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+        if (file.size > (isPdf ? MAX_PDF_BYTES : MAX_IMAGE_BYTES)) {
+          throw new Error(`"${file.name}" exceeds the allowed file size limit.`);
+        }
+        const raw = new Uint8Array(await file.arrayBuffer());
+        let pdf: Uint8Array;
+        if (isPdf) {
+          validatePdfInput(raw, file.name);
+          pdf = raw;
+        } else {
+          validateImageBytes(raw, file.name);
+          pdf = await imageBytesToPdfBytes(raw, file.name || file.type);
+        }
+        added.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: sanitizeDownloadFilename(file.name, 'file.pdf'),
+          bytes: pdf,
+        });
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : `Skipped unsupported file "${file.name}"`);
+      }
     }
-    setItems((prev) => [...prev, ...added]);
+    if (added.length > 0) {
+      setItems((prev) => [...prev, ...added]);
+    }
   };
 
   const move = (idx: number, dir: -1 | 1) => {
@@ -103,7 +125,7 @@ export const MergeModal: React.FC<ModalProps> = ({ open, onClose }) => {
             ref={inputRef}
             type="file"
             multiple
-            accept=".pdf,application/pdf,image/*"
+            accept=".pdf,application/pdf,image/png,image/jpeg,image/webp,image/gif"
             className="hidden"
             onChange={(e) => {
               void handleFiles(e.target.files);
@@ -190,12 +212,7 @@ export const SplitModal: React.FC<ModalProps> = ({ open, onClose }) => {
       }
       const zipBytes = await splitPdfToZip(pdfBytes, groups, fileName);
       const blob = new Blob([new Uint8Array(zipBytes)], { type: 'application/zip' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${fileName.replace(/\.pdf$/i, '')}-split.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerSafeBlobDownload(blob, `${fileName.replace(/\.pdf$/i, '')}-split.zip`, 'split.zip');
       onClose();
       showToast(`Exported ${groups.length} split PDF(s) as ZIP`);
     } finally {

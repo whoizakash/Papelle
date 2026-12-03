@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { PDFDocument } from 'pdf-lib';
 import { Icon, type IconName } from '../components/Icon';
 import { PillButton } from '../components/AppleUI';
+import { MAX_PDF_BYTES } from '../engine/fileValidation';
 import { useAppStore } from '../store/useAppStore';
 
 type QuickMode = 'annotate' | 'organize' | 'sign';
@@ -71,6 +72,10 @@ export const DropZone: React.FC = () => {
     const file = files[0];
     if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
       useAppStore.setState({ errorMessage: 'Please choose a PDF file (.pdf)' });
+      return;
+    }
+    if (file.size > MAX_PDF_BYTES) {
+      useAppStore.setState({ errorMessage: 'PDF file exceeds the 150 MB size limit' });
       return;
     }
     const buf = new Uint8Array(await file.arrayBuffer());

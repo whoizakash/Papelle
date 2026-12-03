@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { hexToTuple } from '../../engine/annotEngine';
+import { sanitizeLinkUri } from '../../engine/fileValidation';
 import { mupdfClient } from '../../engine/mupdfClient';
 import { useAppStore } from '../../store/useAppStore';
 import type { OverlayObject } from '../../types/papelle';
@@ -488,15 +489,20 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
     }
 
     if (subTool === 'link') {
-      const url = window.prompt('Enter URL (e.g. https://example.com) or #page=2:', 'https://');
-      if (!url) return;
+      const rawUrl = window.prompt('Enter URL (e.g. https://example.com) or #page=2:', 'https://');
+      if (!rawUrl) return;
+      const safeUrl = sanitizeLinkUri(rawUrl);
+      if (!safeUrl) {
+        showToast('Enter a valid http(s), mailto, or #page= link');
+        return;
+      }
       const next = await mupdfClient.createAnnotation({
         bytes: pdfBytes,
         pageIndex,
         annotType: 'Link',
         rect: [x0, y0, x1, y1],
         color: [0, 0.48, 1],
-        uri: url,
+        uri: safeUrl,
       });
       await applyDocumentEdit('Add link', next);
       showToast('Link annotation added');

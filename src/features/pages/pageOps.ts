@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { zipSync } from 'fflate';
 import { mupdfClient } from '../../engine/mupdfClient';
+import { sanitizeDownloadFilename } from '../../engine/fileValidation';
 import type { OutlineNode } from '../../types/papelle';
 
 export function computeReorderedIndices(
@@ -202,7 +203,7 @@ export async function splitPdfToZip(
   groups: number[][],
   baseName: string
 ): Promise<Uint8Array> {
-  const cleanBase = baseName.replace(/\.pdf$/i, '') || 'document';
+  const cleanBase = sanitizeDownloadFilename(baseName.replace(/\.pdf$/i, ''), 'document');
   const files: Record<string, Uint8Array> = {};
 
   for (let i = 0; i < groups.length; i++) {

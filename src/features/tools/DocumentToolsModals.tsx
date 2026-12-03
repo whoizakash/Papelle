@@ -5,6 +5,14 @@ import { ModalSheet, PillButton, SegmentedControl, Slider } from '../../componen
 import { mupdfClient } from '../../engine/mupdfClient';
 import { renderPdfJsPage } from '../../engine/pdfjsClient';
 import { hexToRgbColor } from '../../engine/textEditor';
+import {
+  decodeImageDataUrl,
+  MAX_IMAGE_BYTES,
+  MAX_PDF_BYTES,
+  triggerSafeBlobDownload,
+  validateImageBytes,
+  validatePdfInput,
+} from '../../engine/fileValidation';
 import { imageBytesToPdfBytes } from '../pages/pageOps';
 import { useAppStore } from '../../store/useAppStore';
 
@@ -89,9 +97,8 @@ export const DocumentToolsModals: React.FC<ToolModalProps> = ({
 
     let embeddedImg: Awaited<ReturnType<typeof doc.embedPng>> | null = null;
     if (wmMode === 'image' && wmImgUrl) {
-      const resp = await fetch(wmImgUrl);
-      const ab = await resp.arrayBuffer();
-      embeddedImg = await doc.embedPng(new Uint8Array(ab));
+      const { bytes } = decodeImageDataUrl(wmImgUrl);
+      embeddedImg = await doc.embedPng(bytes);
     }
 
     for (const p of pages) {
@@ -157,12 +164,7 @@ export const DocumentToolsModals: React.FC<ToolModalProps> = ({
     if (!userPw) return;
     const enc = await mupdfClient.encrypt(pdfBytes, userPw, ownerPw || userPw);
     const blob = new Blob([new Uint8Array(enc)], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fileName.replace(/\.pdf$/i, '')}-protected.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerSafeBlobDownload(blob, `${fileName.replace(/\.pdf$/i, '')}-protected.pdf`, 'protected.pdf');
     onClose();
     showToast('Downloaded AES-256 encrypted PDF');
   };
@@ -225,12 +227,7 @@ export const DocumentToolsModals: React.FC<ToolModalProps> = ({
     }
     const zipBytes = zipSync(files);
     const blob = new Blob([new Uint8Array(zipBytes)], { type: 'application/zip' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fileName.replace(/\.pdf$/i, '')}-${fmt}.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerSafeBlobDownload(blob, `${fileName.replace(/\.pdf$/i, '')}-${fmt}.zip`, `pages-${fmt}.zip`);
     onClose();
     showToast(`Exported ${pagesMeta.length} page(s) as ${fmt.toUpperCase()} ZIP`);
   };
@@ -239,7 +236,17 @@ export const DocumentToolsModals: React.FC<ToolModalProps> = ({
     if (!files || files.length === 0) return;
     const docs: Uint8Array[] = [];
     for (const f of Array.from(files)) {
-      docs.push(await imageBytesToPdfBytes(new Uint8Array(await f.arrayBuffer()), f.name));
+      try {
+        if (f.size > MAX_IMAGE_BYTES) {
+          throw new Error(`"${f.name}" exceeds the 25 MB image size limit.`);
+        }
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        validateImageBytes(bytes, f.name);
+        docs.push(await imageBytesToPdfBytes(bytes, f.name));
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : `Unsupported image "${f.name}"`);
+        return;
+      }
     }
     const combined = await mupdfClient.mergeDocuments(docs);
     await openPdfFile(combined, 'images-combined.pdf');
@@ -249,7 +256,18 @@ export const DocumentToolsModals: React.FC<ToolModalProps> = ({
 
   const handleCompareFile = async (files: FileList | null) => {
     if (!files || !files[0]) return;
-    const bytesB = new Uint8Array(await files[0].arrayBuffer());
+    const file = files[0];
+    if (file.size > MAX_PDF_BYTES) {
+      showToast('Comparison PDF exceeds 150 MB size limit');
+      return;
+    }
+    const bytesB = new Uint8Array(await file.arrayBuffer());
+    try {
+      validatePdfInput(bytesB, file.name);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Invalid comparison PDF');
+      return;
+    }
     const diff = await mupdfClient.renderDiff(pdfBytes, bytesB, currentPage, 1.1);
     setDiffResult({ diffPixels: diff.diffPixels });
     const canvas = diffCanvasRef.current;
@@ -296,9 +314,22 @@ export const DocumentToolsModals: React.FC<ToolModalProps> = ({
             <input
               type="file"
               accept="image/png"
-              onChange={(e) => {
+              onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
+                if (f.size > MAX_IMAGE_BYTES) {
+                  showToast('Watermark image exceeds 25 MB limit');
+                  return;
+                }
+                const bytes = new Uint8Array(await f.arrayBuffer());
+                try {
+                  if (validateImageBytes(bytes, f.name) !== 'png') {
+                    throw new Error('Watermark image must be a PNG file.');
+                  }
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Invalid PNG watermark image');
+                  return;
+                }
                 const r = new FileReader();
                 r.onload = () => setWmImgUrl(String(r.result));
                 r.readAsDataURL(f);
@@ -502,7 +533,7 @@ export const DocumentToolsModals: React.FC<ToolModalProps> = ({
           </div>
           <div className="flex flex-col gap-2 pt-3 hairline-t">
             <h3 className="font-semibold">Convert Images → New PDF</h3>
-            <input type="file" multiple accept="image/*" onChange={(e) => void handleImagesToPdf(e.target.files)} />
+            <input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => void handleImagesToPdf(e.target.files)} />
           </div>
         </div>
       </ModalSheet>

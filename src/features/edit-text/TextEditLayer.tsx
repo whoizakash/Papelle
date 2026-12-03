@@ -13,6 +13,7 @@ import {
 } from '../../engine/fontMatcher';
 import { groupTextItemsIntoBlocks } from '../../engine/textGrouper';
 import { commitTextBlockEdit } from '../../engine/textEditor';
+import { sanitizeLinkUri } from '../../engine/fileValidation';
 import { useAppStore } from '../../store/useAppStore';
 import type { TextBlock } from '../../types/papelle';
 import {
@@ -771,8 +772,13 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
 
   const handleMakeLink = async () => {
     if (!pdfBytes || !activeBlock || committing) return;
-    const url = window.prompt('Enter URL (https://...) or #page=2:', 'https://');
-    if (!url) return;
+    const rawUrl = window.prompt('Enter URL (https://...) or #page=2:', 'https://');
+    if (!rawUrl) return;
+    const safeUrl = sanitizeLinkUri(rawUrl);
+    if (!safeUrl) {
+      showToast('Enter a valid http(s), mailto, or #page= link');
+      return;
+    }
     setCommitting(true);
     try {
       const nextBytes = await mupdfClient.createAnnotation({
@@ -781,7 +787,7 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
         annotType: 'Link',
         rect: [activeBlock.x, activeBlock.y, activeBlock.x + activeBlock.width, activeBlock.y + activeBlock.height],
         color: [0, 0.48, 1],
-        uri: url,
+        uri: safeUrl,
       });
       await applyDocumentEdit('Add link to text', nextBytes);
       showToast('Link added');

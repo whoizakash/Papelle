@@ -18,6 +18,7 @@ import type {
 import { loadPdfJsDocument, getPagesMeta, getDocumentOutline } from '../engine/pdfjsClient';
 import { mupdfClient } from '../engine/mupdfClient';
 import { clearAllLocalData, clearSession, loadSession, saveSession, type SavedSession } from '../engine/idbSession';
+import { sanitizeDownloadFilename, validatePdfInput } from '../engine/fileValidation';
 import { flushActiveTextEdit } from '../features/edit-text/textEditCallbacks';
 
 interface AppState {
@@ -310,13 +311,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   openPdfFile: async (bytes, fileName, password) => {
+    const safeName = sanitizeDownloadFilename(fileName, 'document.pdf');
     set({ isLoading: true, errorMessage: null });
     try {
+      validatePdfInput(bytes, safeName);
       const inspect = await mupdfClient.inspect(bytes, password);
       if (inspect.needsPassword) {
         set({
           isLoading: false,
-          passwordPrompt: { bytes, fileName, wrongPassword: inspect.wrongPassword },
+          passwordPrompt: { bytes, fileName: safeName, wrongPassword: inspect.wrongPassword },
         });
         return;
       }
@@ -332,7 +335,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       disposePdfDoc(prevDoc);
 
       set({
-        fileName,
+        fileName: safeName,
         pdfBytes: workingBytes,
         pdfDoc: doc,
         pagesMeta,
@@ -352,12 +355,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         isDirty: false,
         errorMessage: null,
       });
-      scheduleAutosave(fileName, workingBytes, []);
+      scheduleAutosave(safeName, workingBytes, []);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to open this PDF.';
       set({
         isLoading: false,
-        errorMessage: `Could not open "${fileName}". ${message}`,
+        errorMessage: `Could not open "${safeName}". ${message}`,
       });
     }
   },

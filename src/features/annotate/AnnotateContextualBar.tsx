@@ -3,6 +3,7 @@ import { IconButton, PillButton } from '../../components/AppleUI';
 import { Icon } from '../../components/Icon';
 import { ColorWheelPicker } from '../../components/ColorWheelPicker';
 import { commitOverlayObjectsToPdf } from '../../engine/annotEngine';
+import { MAX_IMAGE_BYTES, validateImageBytes } from '../../engine/fileValidation';
 import { useAppStore } from '../../store/useAppStore';
 import type { AnnotateSubTool } from '../../types/papelle';
 import { SignatureModal } from './SignatureModal';
@@ -159,6 +160,18 @@ export const AnnotateContextualBar: React.FC = () => {
 
   const handleImagePick = async (files: FileList | null) => {
     if (!files || !files[0]) return;
+    const file = files[0];
+    if (file.size > MAX_IMAGE_BYTES) {
+      showToast('Image exceeds 25 MB limit');
+      return;
+    }
+    try {
+      const rawBytes = new Uint8Array(await file.arrayBuffer());
+      validateImageBytes(rawBytes, file.name);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unsupported image file');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result !== 'string') return;
@@ -487,7 +500,7 @@ export const AnnotateContextualBar: React.FC = () => {
         <input
           ref={imageInputRef}
           type="file"
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp,image/gif"
           className="hidden"
           onChange={(e) => {
             void handleImagePick(e.target.files);

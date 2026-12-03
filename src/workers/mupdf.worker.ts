@@ -745,7 +745,15 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
         const doc = openPdf(mupdf, req.bytes);
         const page = doc.loadPage(req.pageIndex);
         if (req.annotType === 'Link' && req.uri) {
-          page.createLink(req.rect, req.uri);
+          const trimmed = req.uri.trim();
+          const safe =
+            /^#page=\d+$/i.test(trimmed) ||
+            /^https?:\/\//i.test(trimmed) ||
+            /^mailto:/i.test(trimmed);
+          if (!safe) {
+            throw new Error('Blocked unsafe link URL scheme (allowed: http, https, mailto, #page=N)');
+          }
+          page.createLink(req.rect, trimmed);
           page.update();
           const out = pdfBufferToUint8(doc.saveToBuffer(''));
           self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);

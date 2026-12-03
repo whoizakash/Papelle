@@ -19,6 +19,7 @@ import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { ModalSheet, PillButton, SPRING_CONFIG } from '../components/AppleUI';
 import { Icon } from '../components/Icon';
 import { mupdfClient } from '../engine/mupdfClient';
+import { sanitizeDownloadFilename, triggerSafeBlobDownload } from '../engine/fileValidation';
 
 export const App: React.FC = () => {
   const pdfDoc = useAppStore((s) => s.pdfDoc);
@@ -163,16 +164,12 @@ export const App: React.FC = () => {
     if (exportCompress) {
       outBytes = await mupdfClient.compress(outBytes, 'medium');
     }
+    const safeDownloadName = sanitizeDownloadFilename(exportName || fileName || 'papelle-export.pdf', 'papelle-export.pdf');
     const blob = new Blob([new Uint8Array(outBytes)], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = exportName || fileName || 'papelle-export.pdf';
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerSafeBlobDownload(blob, safeDownloadName, 'papelle-export.pdf');
     markSaved();
     setExportOpen(false);
-    showToast(`Exported ${a.download}`);
+    showToast(`Exported ${safeDownloadName}`);
   };
 
   const handleRequestOcr = useCallback(async (pageIndex: number) => {

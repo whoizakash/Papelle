@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { loadBundledFontBytes } from './fontMatcher';
 import { hexToRgbColor } from './textEditor';
+import { decodeImageDataUrl } from './fileValidation';
 import { mupdfClient } from './mupdfClient';
 import type { CustomFontEntry, OverlayObject } from '../types/papelle';
 
@@ -16,11 +17,11 @@ export function hexToTuple(hex: string): [number, number, number] {
 }
 
 async function dataUrlToPngBytes(dataUrl: string): Promise<Uint8Array> {
-  const res = await fetch(dataUrl);
-  const blob = await res.blob();
-  if (blob.type === 'image/png') {
-    return new Uint8Array(await blob.arrayBuffer());
+  const { mime, bytes } = decodeImageDataUrl(dataUrl);
+  if (mime === 'image/png') {
+    return bytes;
   }
+  const blob = new Blob([new Uint8Array(bytes)], { type: mime });
   const bmp = await createImageBitmap(blob);
   const canvas = document.createElement('canvas');
   canvas.width = bmp.width || 400;
