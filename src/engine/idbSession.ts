@@ -97,6 +97,28 @@ export async function deleteSavedSignature(id: string): Promise<void> {
   await db.delete('signatures', id);
 }
 
+const AUTOSAVE_OPTIN_KEY = 'papelle-autosave-optin';
+
+export function isLocalAutosaveEnabled(): boolean {
+  try {
+    return localStorage.getItem(AUTOSAVE_OPTIN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setLocalAutosaveOptIn(enabled: boolean): void {
+  try {
+    if (enabled) {
+      localStorage.setItem(AUTOSAVE_OPTIN_KEY, 'true');
+    } else {
+      localStorage.removeItem(AUTOSAVE_OPTIN_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export async function clearAllLocalData(): Promise<void> {
   try {
     const db = await getDb();
@@ -107,6 +129,7 @@ export async function clearAllLocalData(): Promise<void> {
   }
   try {
     localStorage.removeItem('papelle-theme');
+    localStorage.removeItem(AUTOSAVE_OPTIN_KEY);
   } catch {
     // Ignore
   }

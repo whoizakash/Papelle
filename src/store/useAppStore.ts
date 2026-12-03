@@ -17,7 +17,15 @@ import type {
 } from '../types/papelle';
 import { loadPdfJsDocument, getPagesMeta, getDocumentOutline } from '../engine/pdfjsClient';
 import { mupdfClient } from '../engine/mupdfClient';
-import { clearAllLocalData, clearSession, loadSession, saveSession, type SavedSession } from '../engine/idbSession';
+import {
+  clearAllLocalData,
+  clearSession,
+  isLocalAutosaveEnabled,
+  loadSession,
+  saveSession,
+  setLocalAutosaveOptIn,
+  type SavedSession,
+} from '../engine/idbSession';
 import { sanitizeDownloadFilename, validatePdfInput } from '../engine/fileValidation';
 import { flushActiveTextEdit } from '../features/edit-text/textEditCallbacks';
 
@@ -79,8 +87,10 @@ interface AppState {
 
   // Toast status
   toast: string | null;
+  localAutosaveEnabled: boolean;
 
   // Actions
+  setLocalAutosaveEnabled: (enabled: boolean) => Promise<void>;
   setThemeMode: (mode: ThemeMode) => void;
   toggleTheme: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -169,10 +179,12 @@ applyThemeToDom(initialResolved);
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleAutosave(fileName: string, bytes: Uint8Array | null, overlays: OverlayObject[]) {
-  if (!bytes) return;
+  if (!bytes || !isLocalAutosaveEnabled()) return;
   if (autosaveTimer) clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => {
-    void saveSession({ fileName, bytes, overlays });
+    if (isLocalAutosaveEnabled()) {
+      void saveSession({ fileName, bytes, overlays });
+    }
   }, 800);
 }
 
@@ -225,6 +237,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   undoStack: [],
   redoStack: [],
   toast: null,
+  localAutosaveEnabled: isLocalAutosaveEnabled(),
+
+  setLocalAutosaveEnabled: async (enabled) => {
+    setLocalAutosaveOptIn(enabled);
+    set({ localAutosaveEnabled: enabled });
+    if (enabled) {
+      const { fileName, pdfBytes, overlays } = get();
+      if (pdfBytes && fileName) {
+        await saveSession({ fileName, bytes: pdfBytes, overlays });
+      }
+    } else {
+      if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
+      await clearSession();
+    }
+  },
 
   setThemeMode: (mode) => {
     const resolved = resolveTheme(mode);
@@ -621,6 +651,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   checkSavedSession: async () => {
+    if (!isLocalAutosaveEnabled()) {
+      await clearSession();
+      return;
+    }
     const saved = await loadSession();
     if (saved && saved.bytes?.byteLength > 0) {
       set({ pendingRestore: saved });
@@ -643,8 +677,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   clearLocalData: async () => {
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
     await clearAllLocalData();
-    set({ pendingRestore: null });
+    set({ pendingRestore: null, localAutosaveEnabled: false });
     get().showToast('All local data cleared');
   },
 

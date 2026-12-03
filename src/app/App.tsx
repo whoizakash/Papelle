@@ -33,6 +33,8 @@ export const App: React.FC = () => {
   const scale = useAppStore((s) => s.scale);
   const checkSavedSession = useAppStore((s) => s.checkSavedSession);
   const clearLocalData = useAppStore((s) => s.clearLocalData);
+  const localAutosaveEnabled = useAppStore((s) => s.localAutosaveEnabled);
+  const setLocalAutosaveEnabled = useAppStore((s) => s.setLocalAutosaveEnabled);
   const markSaved = useAppStore((s) => s.markSaved);
   const showToast = useAppStore((s) => s.showToast);
 
@@ -288,6 +290,16 @@ export const App: React.FC = () => {
               type="checkbox"
               checked={exportCompress}
               onChange={(e) => setExportCompress(e.target.checked)}
+              className="h-4 w-4 accent-[var(--accent)]"
+            />
+          </label>
+
+          <label className="flex items-center justify-between text-[13px] cursor-pointer">
+            <span>Keep local recovery draft in browser</span>
+            <input
+              type="checkbox"
+              checked={localAutosaveEnabled}
+              onChange={(e) => void setLocalAutosaveEnabled(e.target.checked)}
               className="h-4 w-4 accent-[var(--accent)]"
             />
           </label>
