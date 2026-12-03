@@ -46,7 +46,7 @@ page.on('request', (req) => {
 // 1. Start with a blank document & click blank area to add text
 // ---------------------------------------------------------------------------
 await page.goto('http://localhost:5174/', { waitUntil: 'networkidle' });
-await page.getByRole('button', { name: /or start with a blank document/i }).click();
+await page.getByRole('button', { name: /start (?:with a )?blank document/i }).click();
 await page.getByText('untitled.pdf').waitFor({ timeout: 10000 });
 await page.waitForTimeout(400);
 

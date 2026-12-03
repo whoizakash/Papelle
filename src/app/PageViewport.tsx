@@ -90,14 +90,13 @@ const PageCard: React.FC<PageCanvasProps> = React.memo(({
 
   return (
     <div className="flex flex-col items-center gap-1.5">
-      {/* Sejda-style subtle per-page quick controls bar */}
-      <div className="no-print flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
-        <span className="font-semibold tabular-nums px-1.5" style={{ color: 'var(--accent)' }}>
-          {meta.index + 1}
+      <div className="no-print flex items-center gap-2 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+        <span className="font-mono-tech font-medium px-1" style={{ color: 'var(--accent)' }}>
+          {String(meta.index + 1).padStart(2, '0')}
         </span>
         <div
-          className="inline-flex items-center gap-0.5 rounded-full px-1 py-0.5"
-          style={{ backgroundColor: 'var(--bg-glass)', border: '0.5px solid var(--hairline)' }}
+          className="inline-flex items-center gap-0.5 rounded-[2px] px-1 py-0.5"
+          style={{ backgroundColor: 'var(--bg-shell)', border: '1px solid var(--hairline)' }}
         >
           <IconButton
             icon="rotate-ccw"
@@ -157,8 +156,8 @@ const PageCard: React.FC<PageCanvasProps> = React.memo(({
             await applyDocumentEdit(`Insert page after ${meta.index + 1}`, next);
             showToast(`Inserted blank page after page ${meta.index + 1}`);
           }}
-          className="rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--bg-control)] cursor-pointer"
-          style={{ border: '0.5px solid var(--hairline)', backgroundColor: 'var(--bg-glass)' }}
+          className="rounded-[2px] px-2.5 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-control-hover)] cursor-pointer"
+          style={{ border: '1px solid var(--hairline)', backgroundColor: 'var(--bg-shell)' }}
         >
           + Insert page here
         </button>
@@ -167,7 +166,7 @@ const PageCard: React.FC<PageCanvasProps> = React.memo(({
       <div
         ref={wrapperRef}
         data-page-index={meta.index}
-        className="relative mx-auto rounded-[6px] bg-white transition-shadow"
+        className="relative mx-auto rounded-[4px] bg-white"
         style={{
           width: widthPx,
           height: heightPx,
@@ -176,7 +175,7 @@ const PageCard: React.FC<PageCanvasProps> = React.memo(({
       >
         {inView ? (
           <>
-            <canvas ref={canvasRef} className="block rounded-[6px]" />
+            <canvas ref={canvasRef} className="block rounded-[4px]" />
             <TextEditLayer
               doc={doc}
               pageIndex={meta.index}
@@ -348,7 +347,7 @@ export const PageViewport: React.FC<PageViewportProps> = ({
       {contextMenu && (
         <div
           role="menu"
-          className="glass-popover fixed z-50 flex min-w-[170px] flex-col rounded-2xl p-1.5 text-[13px]"
+          className="glass-popover fixed z-50 flex min-w-[170px] flex-col rounded-[4px] p-1 text-[13px]"
           style={{
             left: Math.min(contextMenu.x, window.innerWidth - 190),
             top: Math.min(contextMenu.y, window.innerHeight - 160),
@@ -361,7 +360,7 @@ export const PageViewport: React.FC<PageViewportProps> = ({
               setContextMenu(null);
               onFitWidth?.();
             }}
-            className="rounded-xl px-3 py-2 text-left hover:bg-[var(--bg-control)] cursor-pointer"
+            className="rounded-[2px] px-3 py-1.5 text-left hover:bg-[var(--bg-control)] cursor-pointer"
           >
             Fit Width
           </button>
@@ -375,7 +374,7 @@ export const PageViewport: React.FC<PageViewportProps> = ({
               const next = await mupdfClient.rotatePages(pdfBytes, [idx], 90);
               await applyDocumentEdit(`Rotate page ${idx + 1}`, next);
             }}
-            className="rounded-xl px-3 py-2 text-left hover:bg-[var(--bg-control)] cursor-pointer"
+            className="rounded-[2px] px-3 py-1.5 text-left hover:bg-[var(--bg-control)] cursor-pointer"
           >
             Rotate Page 90°
           </button>
@@ -388,7 +387,7 @@ export const PageViewport: React.FC<PageViewportProps> = ({
                 setContextMenu(null);
                 onRequestOcr(idx);
               }}
-              className="rounded-xl px-3 py-2 text-left hover:bg-[var(--bg-control)] cursor-pointer"
+              className="rounded-[2px] px-3 py-1.5 text-left hover:bg-[var(--bg-control)] cursor-pointer"
             >
               Run OCR on Page
             </button>

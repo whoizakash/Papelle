@@ -1,3 +1,26 @@
+/* Primary UI Font: Overused Grotesk (local offline assets) */
+@font-face {
+  font-family: 'Overused Grotesk';
+  src: url('../assets/fonts/OverusedGrotesk-VF.woff2') format('woff2');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Overused Grotesk';
+  src: url('../assets/fonts/OverusedGrotesk-Italic.ttf') format('truetype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Overused Grotesk';
+  src: url('../assets/fonts/OverusedGrotesk-BoldItalic.ttf') format('truetype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 /* Metric-compatible open-source PDF editing fonts served locally */
 @font-face {
   font-family: 'Liberation Sans';

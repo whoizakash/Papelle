@@ -28,10 +28,11 @@ export const MobileBottomBar: React.FC = () => {
             aria-label={item.label}
             aria-current={active ? 'page' : undefined}
             onClick={() => setActiveTool(item.id)}
-            className="flex min-h-[44px] min-w-[54px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 focus-ring cursor-pointer"
+            className="flex min-h-[44px] min-w-[54px] flex-col items-center justify-center gap-0.5 rounded-[2px] px-2 py-1 focus-ring cursor-pointer transition-colors duration-100"
             style={{
               color: active ? 'var(--accent)' : 'var(--text-secondary)',
               backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+              border: active ? '1px solid var(--accent)' : '1px solid transparent',
             }}
           >
             <Icon name={item.icon} size={19} />

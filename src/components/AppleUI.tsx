@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Icon, IconName } from './Icon';
 
-export const SPRING_CONFIG = { type: 'spring' as const, stiffness: 320, damping: 30, mass: 0.9 };
+export const SPRING_CONFIG = { duration: 0.14, ease: [0.2, 0, 0, 1] as const };
 
 interface SegmentedOption<T extends string> {
   value: T;
@@ -32,10 +32,10 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="inline-flex items-center rounded-full p-0.5 select-none"
+      className="inline-flex items-center gap-0.5 rounded-[2px] p-1 select-none"
       style={{
         backgroundColor: 'var(--bg-control)',
-        border: '0.5px solid var(--hairline)',
+        border: '1px solid var(--hairline)',
       }}
     >
       {options.map((opt) => {
@@ -47,22 +47,22 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.value)}
-            className={`relative flex items-center gap-1.5 rounded-full font-medium transition-colors focus-ring cursor-pointer ${
-              compact ? 'px-2.5 py-1 text-[12px]' : 'px-3 py-1.5 text-[13px]'
+            className={`relative flex items-center gap-1.5 rounded-[2px] font-medium transition-colors duration-100 focus-ring cursor-pointer ${
+              compact ? 'px-3 py-1 text-[12px]' : 'px-3.5 py-1.5 text-[13px]'
             }`}
             style={{
-              color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-              minHeight: '30px',
+              color: active ? 'var(--accent)' : 'var(--text-secondary)',
+              minHeight: '28px',
             }}
           >
             {active && (
               <motion.span
                 layoutId={layoutId}
-                transition={SPRING_CONFIG}
-                className="absolute inset-0 rounded-full"
+                transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
+                className="absolute inset-0 rounded-[2px]"
                 style={{
                   backgroundColor: 'var(--bg-segment-active)',
-                  boxShadow: '0 1px 4px rgba(0,0,0,0.10)',
+                  border: '1px solid var(--hairline)',
                 }}
               />
             )}
@@ -94,28 +94,28 @@ export const PillButton: React.FC<PillButtonProps> = ({
 }) => {
   const sizeClasses =
     size === 'sm'
-      ? 'px-3 py-1.5 text-[12.5px] min-h-[30px]'
+      ? 'px-3 py-1.5 text-[12px] min-h-[30px]'
       : size === 'lg'
-        ? 'px-5 py-2.5 text-[15px] min-h-[44px]'
-        : 'px-3.5 py-1.5 text-[13px] min-h-[34px]';
+        ? 'px-5 py-2.5 text-[14px] min-h-[42px]'
+        : 'px-4 py-1.5 text-[13px] min-h-[34px]';
 
   const variantStyle: React.CSSProperties =
     variant === 'primary'
-      ? { backgroundColor: 'var(--accent)', color: '#FFFFFF' }
+      ? { backgroundColor: 'var(--accent)', color: 'var(--on-accent)', border: '1px solid transparent' }
       : variant === 'danger'
-        ? { backgroundColor: 'var(--danger)', color: '#FFFFFF' }
+        ? { backgroundColor: 'var(--danger)', color: '#FFFFFF', border: '1px solid transparent' }
         : variant === 'ghost'
-          ? { backgroundColor: 'transparent', color: 'var(--text-primary)' }
+          ? { backgroundColor: 'transparent', color: 'var(--text-primary)', border: '1px solid transparent' }
           : {
-              backgroundColor: 'var(--bg-control)',
+              backgroundColor: 'var(--bg-surface)',
               color: 'var(--text-primary)',
-              border: '0.5px solid var(--hairline)',
+              border: '1px solid var(--hairline)',
             };
 
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-1.5 rounded-full font-medium transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none focus-ring cursor-pointer ${sizeClasses} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-[2px] font-medium transition-colors duration-100 active:opacity-90 disabled:opacity-40 disabled:pointer-events-none focus-ring cursor-pointer ${sizeClasses} ${className}`}
       style={{ ...variantStyle, ...style }}
       {...rest}
     >
@@ -146,10 +146,11 @@ export const IconButton: React.FC<IconButtonProps> = ({
     title={label}
     aria-label={label}
     aria-pressed={active || undefined}
-    className={`inline-flex items-center justify-center rounded-full min-w-[34px] min-h-[34px] md:min-w-[32px] md:min-h-[32px] transition-colors focus-ring cursor-pointer disabled:opacity-35 disabled:pointer-events-none ${className}`}
+    className={`inline-flex items-center justify-center rounded-[2px] min-w-[34px] min-h-[34px] md:min-w-[32px] md:min-h-[32px] transition-colors duration-100 focus-ring cursor-pointer disabled:opacity-35 disabled:pointer-events-none ${className}`}
     style={{
       backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
       color: active ? 'var(--accent)' : 'var(--text-primary)',
+      border: active ? '1px solid var(--accent)' : '1px solid transparent',
       ...style,
     }}
     {...rest}
@@ -263,7 +264,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.97 }}
             transition={SPRING_CONFIG}
-            className="glass-popover relative z-10 w-full rounded-t-[20px] sm:rounded-[18px] overflow-hidden max-h-[88vh] flex flex-col"
+            className="glass-popover relative z-10 w-full rounded-t-[4px] sm:rounded-[4px] overflow-hidden max-h-[88vh] flex flex-col"
             style={{ maxWidth }}
           >
             <div className="flex items-center justify-between px-5 py-3.5 hairline-b shrink-0">

@@ -77,7 +77,7 @@ await page.waitForTimeout(150);
 const squigglyBtnActive = await page.getByRole('button', { name: /Squiggly Underline \(Right-click for options\)/i }).getAttribute('aria-pressed');
 
 // Switch back to Highlight and draw highlight
-await page.getByRole('button', { name: 'Highlight' }).click();
+await page.getByRole('button', { name: 'Highlight', exact: true }).click();
 const pgBox = await page.locator('[data-page-index="0"]').first().boundingBox();
 await page.mouse.move(pgBox.x + 120, pgBox.y + 200);
 await page.mouse.down();

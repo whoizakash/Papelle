@@ -30,6 +30,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
   const setZoom = useAppStore((s) => s.setZoom);
   const undoStack = useAppStore((s) => s.undoStack);
   const redoStack = useAppStore((s) => s.redoStack);
+  const pagesMeta = useAppStore((s) => s.pagesMeta);
   const undo = useAppStore((s) => s.undo);
   const redo = useAppStore((s) => s.redo);
   const resolvedTheme = useAppStore((s) => s.resolvedTheme);
@@ -48,25 +49,29 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
 
   return (
     <header
-      className="glass-surface hairline-b no-print relative z-30 flex md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] h-[54px] shrink-0 items-center justify-between gap-2 px-3 sm:px-4"
+      className="glass-surface hairline-b no-print relative z-30 flex md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] h-[56px] shrink-0 items-center justify-between gap-2 px-3 sm:px-4"
       role="toolbar"
       aria-label="Document Toolbar"
     >
       {/* Left: Sidebar & File */}
-      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <IconButton
           icon="sidebar"
           label="Toggle page thumbnails"
           active={sidebarOpen}
           onClick={() => setSidebarOpen(!sidebarOpen)}
+          style={{
+            border: sidebarOpen ? '1px solid var(--accent)' : '1px solid var(--hairline)',
+            backgroundColor: sidebarOpen ? 'var(--accent-soft)' : 'var(--bg-surface-low)',
+          }}
         />
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
           title="Open another PDF (Cmd/Ctrl+O)"
-          className="flex min-w-[64px] max-w-[130px] lg:max-w-[210px] items-center gap-1.5 rounded-full px-2 py-1 text-left transition-colors hover:bg-[var(--bg-control)] focus-ring cursor-pointer"
+          className="flex min-w-[64px] max-w-[140px] lg:max-w-[200px] items-center gap-1.5 rounded-[2px] px-2 py-1 text-left transition-colors hover:bg-[var(--bg-control)] focus-ring cursor-pointer"
         >
-          <span className="truncate text-[13.5px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+          <span className="truncate text-[14px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--text-primary)' }}>
             {fileName}
           </span>
           {isDirty && (
@@ -77,6 +82,18 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
             />
           )}
         </button>
+        {pagesMeta.length > 0 && (
+          <span
+            className="hidden xl:inline-flex items-center rounded-full px-2 py-0.5 font-mono-tech text-[11px]"
+            style={{
+              backgroundColor: 'var(--bg-surface-low)',
+              border: '1px solid var(--hairline)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {pagesMeta.length} {pagesMeta.length === 1 ? 'page' : 'pages'} · Local
+          </span>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -101,8 +118,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
       </div>
 
       {/* Right: Undo/Redo, Zoom, Search, Theme, Export */}
-      <div className="flex min-w-0 items-center justify-end gap-1">
-        <div className="flex items-center gap-0.5 mr-0.5 sm:mr-1">
+      <div className="flex min-w-0 items-center justify-end gap-1.5">
+        <div className="flex items-center gap-0.5">
           <IconButton
             icon="undo"
             label="Undo (Cmd/Ctrl+Z)"
@@ -123,10 +140,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
               onClick={() => setHistoryOpen(true)}
               aria-label="Edit history"
               title="Edit history & revert individual steps"
-              className="flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums cursor-pointer focus-ring"
+              className="font-mono-tech flex items-center gap-0.5 rounded-[2px] px-2 py-1 text-[11px] font-medium cursor-pointer focus-ring hover:bg-[var(--bg-control-hover)]"
               style={{
                 backgroundColor: 'var(--bg-control)',
-                border: '0.5px solid var(--hairline)',
+                border: '1px solid var(--hairline)',
                 color: 'var(--text-secondary)',
               }}
             >
@@ -137,21 +154,22 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
         </div>
 
         <div
-          className="hidden lg:flex items-center rounded-full px-1 py-0.5"
-          style={{ backgroundColor: 'var(--bg-control)', border: '0.5px solid var(--hairline)' }}
+          className="hidden lg:flex items-center rounded-[2px]"
+          style={{ backgroundColor: 'var(--bg-surface-low)', border: '1px solid var(--hairline)' }}
         >
           <IconButton
             icon="zoom-out"
             label="Zoom out"
             onClick={() => setZoom(scale - 0.15, 'custom')}
             size={15}
+            className="!min-w-[28px] !min-h-[30px]"
           />
           <button
             type="button"
             onClick={onFitWidth}
             onDoubleClick={onFitPage}
             title="Click to Fit Width, double-click to Fit Page"
-            className="min-w-[50px] px-1 text-center text-[12px] font-medium tabular-nums focus-ring cursor-pointer"
+            className="font-mono-tech min-w-[48px] px-1.5 text-center text-[11.5px] font-medium focus-ring cursor-pointer"
             style={{ color: 'var(--text-primary)' }}
           >
             {Math.round(scale * 100)}%
@@ -161,6 +179,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
             label="Zoom in"
             onClick={() => setZoom(scale + 0.15, 'custom')}
             size={15}
+            className="!min-w-[28px] !min-h-[30px]"
           />
         </div>
 
@@ -188,7 +207,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onOpenExport, onFitWidth, onFi
           />
         </div>
 
-        <PillButton variant="primary" size="sm" icon="download" onClick={onOpenExport} className="ml-1">
+        <PillButton variant="primary" size="sm" icon="download" onClick={onOpenExport} className="ml-0.5">
           <span className="hidden sm:inline">Export</span>
         </PillButton>
       </div>

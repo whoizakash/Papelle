@@ -472,10 +472,10 @@ export const AnnotateContextualBar: React.FC = () => {
                 aria-label={sym.label}
                 title={sym.label}
                 onClick={() => setSubTool(sym.id)}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[13px] font-semibold cursor-pointer transition-colors focus-ring"
+                className="flex h-7 w-7 items-center justify-center rounded-[2px] text-[13px] font-semibold cursor-pointer transition-colors focus-ring"
                 style={{
                   backgroundColor: active ? 'var(--accent)' : 'transparent',
-                  color: active ? '#fff' : 'var(--text-primary)',
+                  color: active ? 'var(--on-accent)' : 'var(--text-primary)',
                 }}
               >
                 {sym.glyph}
@@ -546,7 +546,7 @@ export const AnnotateContextualBar: React.FC = () => {
                   onChange={(e) => handleOpacityChange(Number(e.target.value))}
                   className="h-2 w-20 cursor-pointer accent-[var(--accent)]"
                 />
-                <span className="w-8 tabular-nums text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                <span className="font-mono-tech w-8 text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
                   {Math.round(effectiveOpacity * 100)}%
                 </span>
               </>
@@ -559,8 +559,8 @@ export const AnnotateContextualBar: React.FC = () => {
             value={stampLabel}
             onChange={(e) => setStampLabel(e.target.value)}
             aria-label="Stamp preset"
-            className="ml-1 rounded-lg px-2 py-1 text-[11.5px]"
-            style={{ backgroundColor: 'var(--bg-control)', border: '0.5px solid var(--hairline)' }}
+            className="ml-1 rounded-[2px] px-2 py-1 text-[11.5px]"
+            style={{ backgroundColor: 'var(--bg-control)', border: '1px solid var(--hairline)' }}
           >
             {STAMPS.map((st) => (
               <option key={st} value={st}>{st}</option>

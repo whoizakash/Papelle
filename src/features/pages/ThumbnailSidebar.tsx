@@ -114,24 +114,27 @@ const SortableThumbItem: React.FC<SortableThumbProps> = React.memo(({
         }}
         aria-label={`Page ${meta.index + 1}`}
         aria-current={isCurrent ? 'page' : undefined}
-        className="group relative flex w-full flex-col items-center gap-1.5 rounded-2xl p-2 transition-colors focus-ring cursor-grab active:cursor-grabbing"
+        className="group relative flex w-full flex-col items-center gap-1.5 rounded-[4px] p-2 transition-colors duration-100 focus-ring cursor-grab active:cursor-grabbing"
         style={{
-          backgroundColor: isSelected ? 'var(--accent-soft)' : 'transparent',
+          backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
+          border: isCurrent
+            ? '2px solid var(--accent)'
+            : isSelected
+              ? '1px solid var(--accent)'
+              : '1px solid var(--hairline)',
         }}
       >
         <div
-          className="relative overflow-hidden rounded-[8px] bg-white transition-shadow"
+          className="relative overflow-hidden rounded-[2px] bg-white"
           style={{
-            width: 128,
-            height: Math.round(128 * aspect),
-            boxShadow: isCurrent
-              ? '0 0 0 2.5px var(--accent), var(--shadow-page)'
-              : '0 2px 8px rgba(0,0,0,0.12)',
+            width: 152,
+            height: Math.round(152 * aspect),
+            border: '1px solid var(--hairline)',
           }}
         >
           {inView && <canvas ref={canvasRef} className="block h-full w-full pointer-events-none" />}
           <div
-            className="absolute top-1 right-1 flex items-center gap-0.5 rounded-full px-1 py-0.5 opacity-0 transition-opacity group-hover:opacity-100 glass-popover"
+            className="absolute top-1 right-1 flex items-center gap-0.5 rounded-[2px] px-1 py-0.5 opacity-0 transition-opacity group-hover:opacity-100 glass-popover"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
@@ -142,15 +145,16 @@ const SortableThumbItem: React.FC<SortableThumbProps> = React.memo(({
             )}
           </div>
         </div>
-        <span
-          className="rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums"
-          style={{
-            backgroundColor: isCurrent ? 'var(--accent)' : 'transparent',
-            color: isCurrent ? '#FFFFFF' : 'var(--text-secondary)',
-          }}
-        >
-          {meta.index + 1}
-        </span>
+        <div className="flex w-full items-center justify-between px-0.5">
+          <span
+            className="font-mono-tech text-[11px] font-medium"
+            style={{
+              color: isCurrent ? 'var(--accent)' : 'var(--text-secondary)',
+            }}
+          >
+            {String(meta.index + 1).padStart(2, '0')}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -211,15 +215,20 @@ export const ThumbnailSidebar: React.FC<ThumbnailSidebarProps> = ({ onJumpToPage
   return (
     <aside
       aria-label="Page Thumbnails"
-      className="glass-surface hairline-r flex h-full w-[196px] shrink-0 flex-col overflow-hidden"
+      className="hairline-r flex h-full w-[220px] shrink-0 flex-col overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-surface-low)' }}
     >
       <div className="flex items-center justify-between px-3.5 py-2.5 hairline-b">
-        <span className="text-[12px] font-semibold tracking-tight" style={{ color: 'var(--text-secondary)' }}>
+        <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
           Pages ({pagesMeta.length})
         </span>
-        {selectedPages.length > 1 && (
-          <span className="text-[11px] font-medium" style={{ color: 'var(--accent)' }}>
+        {selectedPages.length > 1 ? (
+          <span className="font-mono-tech text-[11px] font-medium" style={{ color: 'var(--accent)' }}>
             {selectedPages.length} selected
+          </span>
+        ) : (
+          <span className="font-mono-tech text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            {currentPage + 1} / {pagesMeta.length}
           </span>
         )}
       </div>

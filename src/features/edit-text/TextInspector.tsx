@@ -73,15 +73,15 @@ export const TextInspector: React.FC = () => {
     >
       {activeBlock.isNew ? (
         <span
-          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
-          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          className="inline-flex items-center gap-1 rounded-[2px] px-2 py-0.5 text-[11px] font-medium"
+          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}
         >
           New text
         </span>
       ) : activeBlock.isSubstituted && !activeBlock.pdfJsFontName ? (
         <span
-          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
-          style={{ backgroundColor: 'rgba(255, 149, 0, 0.16)', color: 'var(--warning)' }}
+          className="inline-flex items-center gap-1 rounded-[2px] px-2 py-0.5 text-[11px] font-medium"
+          style={{ backgroundColor: 'rgba(255, 149, 0, 0.14)', color: 'var(--warning)', border: '1px solid var(--warning)' }}
           title={`Original PDF font was substituted with ${draft.fontFamily}`}
         >
           <Icon name="font" size={12} />
@@ -89,8 +89,8 @@ export const TextInspector: React.FC = () => {
         </span>
       ) : (
         <span
-          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
-          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          className="inline-flex items-center gap-1 rounded-[2px] px-2 py-0.5 text-[11px] font-medium"
+          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent)' }}
           title="Preserving original PDF font"
         >
           <Icon name="font" size={12} />
@@ -110,10 +110,10 @@ export const TextInspector: React.FC = () => {
             standard14Font: undefined,
           })
         }
-        className="rounded-lg px-2 py-0.5 text-[11.5px] font-medium focus-ring"
+        className="rounded-[2px] px-2 py-1 text-[11.5px] font-medium focus-ring"
         style={{
           backgroundColor: 'var(--bg-control)',
-          border: '0.5px solid var(--hairline)',
+          border: '1px solid var(--hairline)',
           color: 'var(--text-primary)',
         }}
       >
@@ -142,7 +142,10 @@ export const TextInspector: React.FC = () => {
       <span className="mx-0.5 h-4 w-[0.5px]" style={{ backgroundColor: 'var(--hairline-strong)' }} />
 
       {/* Size */}
-      <div className="flex items-center gap-0.5 rounded-lg px-1 py-0.5" style={{ backgroundColor: 'var(--bg-control)' }}>
+      <div
+        className="flex items-center gap-0.5 rounded-[2px] px-1 py-0.5"
+        style={{ backgroundColor: 'var(--bg-control)', border: '1px solid var(--hairline)' }}
+      >
         <button
           type="button"
           aria-label="Decrease font size"
@@ -275,8 +278,8 @@ export const TextInspector: React.FC = () => {
           step={0.05}
           value={draft.lineHeight}
           onChange={(e) => update({ lineHeight: Math.max(0.8, Number(e.target.value) || 1.2) })}
-          className="w-12 rounded-md px-1 py-0.5 text-center text-[11px] tabular-nums"
-          style={{ backgroundColor: 'var(--bg-control)', color: 'var(--text-primary)' }}
+          className="font-mono-tech w-12 rounded-[2px] px-1 py-0.5 text-center text-[11px]"
+          style={{ backgroundColor: 'var(--bg-control)', border: '1px solid var(--hairline)', color: 'var(--text-primary)' }}
         />
       </label>
       <label className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
@@ -288,8 +291,8 @@ export const TextInspector: React.FC = () => {
           step={0.1}
           value={Math.round(draft.letterSpacing * 100) / 100}
           onChange={(e) => update({ letterSpacing: Number(e.target.value) || 0 })}
-          className="w-12 rounded-md px-1 py-0.5 text-center text-[11px] tabular-nums"
-          style={{ backgroundColor: 'var(--bg-control)', color: 'var(--text-primary)' }}
+          className="font-mono-tech w-12 rounded-[2px] px-1 py-0.5 text-center text-[11px]"
+          style={{ backgroundColor: 'var(--bg-control)', border: '1px solid var(--hairline)', color: 'var(--text-primary)' }}
         />
       </label>
 

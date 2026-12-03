@@ -47,6 +47,10 @@ export const App: React.FC = () => {
   }, [checkSavedSession]);
 
   useEffect(() => {
+    document.title = fileName ? `Papelle — ${fileName}` : 'Papelle — Drop a PDF to begin';
+  }, [fileName]);
+
+  useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty) {
         e.preventDefault();
@@ -219,14 +223,14 @@ export const App: React.FC = () => {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     onClick={() => useAppStore.getState().setSidebarOpen(false)}
-                    className="fixed inset-0 top-[54px] z-20 bg-black/25 backdrop-blur-[2px] lg:hidden"
+                    className="fixed inset-0 top-[56px] z-20 bg-black/40 lg:hidden"
                   />
                   <motion.div
-                    initial={{ x: -210, opacity: 0 }}
+                    initial={{ x: -220, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
-                    exit={{ x: -210, opacity: 0 }}
+                    exit={{ x: -220, opacity: 0 }}
                     transition={SPRING_CONFIG}
-                    className="fixed inset-y-[54px] left-0 z-30 h-[calc(100%-54px)] lg:static lg:h-full overflow-hidden shrink-0"
+                    className="fixed inset-y-[56px] left-0 z-30 h-[calc(100%-56px)] lg:static lg:h-full overflow-hidden shrink-0"
                   >
                     <ThumbnailSidebar onJumpToPage={jumpToPage} />
                   </motion.div>
@@ -262,10 +266,10 @@ export const App: React.FC = () => {
               type="text"
               value={exportName}
               onChange={(e) => setExportName(e.target.value)}
-              className="rounded-xl px-3 py-2 text-[14px] focus-ring"
+              className="rounded-[2px] px-3 py-2 text-[14px] focus-ring"
               style={{
                 backgroundColor: 'var(--bg-control)',
-                border: '0.5px solid var(--hairline)',
+                border: '1px solid var(--hairline)',
                 color: 'var(--text-primary)',
               }}
             />
@@ -320,7 +324,7 @@ export const App: React.FC = () => {
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={SPRING_CONFIG}
             role="status"
-            className="glass-popover fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium"
+            className="glass-popover fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-[4px] px-4 py-2 text-[13px] font-medium"
           >
             <Icon name="check" size={15} className="text-[var(--success)]" />
             <span>{toast}</span>
