@@ -1,4 +1,4 @@
-import type { FormFieldInfo } from '../types/folio';
+import type { FormFieldInfo } from '../types/papelle';
 
 type PendingCall = {
   resolve: (value: never) => void;

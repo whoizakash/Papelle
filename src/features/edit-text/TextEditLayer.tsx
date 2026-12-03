@@ -1,13 +1,30 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { extractPageTextItems } from '../../engine/pdfjsClient';
+import {
+  ObservedTextSelectionBorder,
+  TextSelectionBorder,
+} from '../../components/TextSelectionBorder';
+import { extractPageTextAndBarriers } from '../../engine/pdfjsClient';
 import { mupdfClient } from '../../engine/mupdfClient';
-import { registerEmbeddedFontInBrowser, stripSubsetPrefix } from '../../engine/fontMatcher';
+import {
+  registerEmbeddedFontInBrowser,
+  resolveEditorFontCssStack,
+  stripSubsetPrefix,
+} from '../../engine/fontMatcher';
 import { groupTextItemsIntoBlocks } from '../../engine/textGrouper';
 import { commitTextBlockEdit } from '../../engine/textEditor';
 import { useAppStore } from '../../store/useAppStore';
-import type { TextBlock } from '../../types/folio';
-import { setActiveTextEditActions } from './textEditCallbacks';
+import type { TextBlock } from '../../types/papelle';
+import {
+  flushActiveTextEdit,
+  getActiveTextEditActions,
+  hasInFlightTextCommit,
+  hasTextDraftChanges,
+  hasTextFormatChanged,
+  hasTextPositionChanged,
+  runSerializedFlush,
+  setActiveTextEditActions,
+} from './textEditCallbacks';
 
 function normalizeFontKey(name: string): string {
   return stripSubsetPrefix(name).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -76,10 +93,9 @@ function buildCssFontStack(parts: {
   };
   pushUnique(parts.cssFontFamily);
   pushUnique(parts.pdfJsFontName);
-  pushUnique(parts.fontFamily);
-  pushUnique('Inter');
-  pushUnique('Liberation Sans');
-  return `${list.map((f) => `"${f}"`).join(', ')}, sans-serif`;
+  const baseStack = resolveEditorFontCssStack(parts.fontFamily);
+  if (list.length === 0) return baseStack;
+  return `${list.map((f) => `"${f}"`).join(', ')}, ${baseStack}`;
 }
 
 function calibrateCssLetterSpacing(
@@ -117,6 +133,7 @@ interface TextEditLayerProps {
   widthPt: number;
   heightPt: number;
   scale: number;
+  inView?: boolean;
   canvasRef?: React.RefObject<HTMLCanvasElement | null>;
   onRequestOcr?: (pageIndex: number) => void;
 }
@@ -127,6 +144,7 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
   widthPt,
   heightPt,
   scale,
+  inView = true,
   canvasRef,
   onRequestOcr,
 }) => {
@@ -134,10 +152,17 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
   const activeTool = useAppStore((s) => s.activeTool);
   const customFonts = useAppStore((s) => s.customFonts);
   const ocrBlocks = useAppStore((s) => s.ocrBlocksByPage[pageIndex]);
-  const activeTextDraft = useAppStore((s) => s.activeTextDraft);
+  const activeTextDraft = useAppStore(
+    useCallback((s) => (s.activeTextDraft?.pageIndex === pageIndex ? s.activeTextDraft : null), [pageIndex])
+  );
+  const storeActiveBlock = useAppStore(
+    useCallback((s) => (s.activeTextBlock?.id === s.activeTextDraft?.blockId ? s.activeTextBlock : null), [])
+  );
   const setActiveTextDraft = useAppStore((s) => s.setActiveTextDraft);
   const setTextEditBusy = useAppStore((s) => s.setTextEditBusy);
   const applyDocumentEdit = useAppStore((s) => s.applyDocumentEdit);
+  const silentApplyTextEdit = useAppStore((s) => s.silentApplyTextEdit);
+  const revertSilentTextEdit = useAppStore((s) => s.revertSilentTextEdit);
   const showToast = useAppStore((s) => s.showToast);
 
   const [blocks, setBlocks] = useState<TextBlock[]>([]);
@@ -147,17 +172,53 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
   const editableRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const committingRef = useRef(false);
+  const resyncPendingRef = useRef(false);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const editSessionRef = useRef<{
+    cmdId: string;
+    baseBytes: Uint8Array;
+    baseBlock: TextBlock;
+    lastSyncedSnapshot: string;
+    didSync: boolean;
+  } | null>(null);
+  const pendingNextBlockRef = useRef<{ x: number; y: number; text: string } | null>(null);
+  const startEditingRef = useRef<(block: TextBlock) => void>(() => {});
+  const didDragBlockRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const lastExtractedRef = useRef<{
+    doc: PDFDocumentProxy;
+    pageIndex: number;
+    widthPt: number;
+    heightPt: number;
+    customFonts: typeof customFonts;
+  } | null>(null);
 
   useEffect(() => {
+    if (!inView || activeTool !== 'edit-text') return;
+    const prev = lastExtractedRef.current;
+    if (
+      prev &&
+      prev.doc === doc &&
+      prev.pageIndex === pageIndex &&
+      prev.widthPt === widthPt &&
+      prev.heightPt === heightPt &&
+      prev.customFonts === customFonts
+    ) {
+      return;
+    }
+
     let cancelled = false;
-    setLoaded(false);
-    setNewBlock(null);
+    if (!editSessionRef.current) {
+      setNewBlock(null);
+    }
     void Promise.all([
-      extractPageTextItems(doc, pageIndex),
+      extractPageTextAndBarriers(doc, pageIndex),
       pdfBytes ? mupdfClient.getPageFontHints(pdfBytes, pageIndex).catch(() => []) : Promise.resolve([]),
       pdfBytes ? mupdfClient.extractPageFonts(pdfBytes, pageIndex).catch(() => []) : Promise.resolve([]),
     ])
-      .then(async ([items, hints, pageFonts]) => {
+      .then(async ([{ items, barriers }, hints, pageFonts]) => {
         if (cancelled) return;
         const embMap: Record<string, Uint8Array> = {};
         const cssMap: Record<string, string> = {};
@@ -181,13 +242,18 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
           const fs = Math.hypot(it.transform[0], it.transform[1]) || it.height || 12;
           const itRight = e + Math.max(1, it.width);
           let match: (typeof hints)[number] | undefined;
+          let bestOverlapX = 0;
           let bestBaselineDist = Infinity;
           for (const h of hints) {
             const baselineDist = Math.abs(f - h.baselineY);
             if (baselineDist > Math.max(1.8, fs * 0.28)) continue;
-            const overlapX = Math.min(itRight, h.x + h.w + 2) - Math.max(e, h.x - 2);
+            const overlapX = Math.min(itRight, h.x + h.w + 0.8) - Math.max(e, h.x - 0.8);
             if (overlapX <= 0) continue;
-            if (baselineDist < bestBaselineDist) {
+            if (
+              overlapX > bestOverlapX + 0.5 ||
+              (Math.abs(overlapX - bestOverlapX) <= 0.5 && baselineDist < bestBaselineDist)
+            ) {
+              bestOverlapX = overlapX;
               bestBaselineDist = baselineDist;
               match = h;
             }
@@ -222,10 +288,26 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
           widthPt,
           heightPt,
           customFonts,
-          'line'
+          'line',
+          barriers
         );
+        lastExtractedRef.current = { doc, pageIndex, widthPt, heightPt, customFonts };
         setBlocks(grouped);
         setLoaded(true);
+
+        const pending = pendingNextBlockRef.current;
+        if (pending && useAppStore.getState().activeTool === 'edit-text') {
+          pendingNextBlockRef.current = null;
+          const match =
+            grouped.find(
+              (b) =>
+                b.text === pending.text &&
+                Math.hypot(b.x - pending.x, b.y - pending.y) < 12
+            ) ?? grouped.find((b) => Math.hypot(b.x - pending.x, b.y - pending.y) < 12);
+          if (match) {
+            startEditingRef.current(match);
+          }
+        }
       })
       .catch(() => {
         if (!cancelled) setLoaded(true);
@@ -233,20 +315,31 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [doc, pdfBytes, pageIndex, widthPt, heightPt, customFonts]);
+  }, [doc, pdfBytes, pageIndex, widthPt, heightPt, customFonts, inView, activeTool]);
 
   const allBlocks = useMemo(() => {
     const base = ocrBlocks && ocrBlocks.length > 0 ? ocrBlocks : blocks;
-    return newBlock ? [...base, newBlock] : base;
-  }, [blocks, ocrBlocks, newBlock]);
+    const list = newBlock && !base.some((b) => b.id === newBlock.id) ? [...base, newBlock] : [...base];
+    const editingId = activeTextDraft?.pageIndex === pageIndex ? activeTextDraft.blockId : null;
+    if (editingId && editSessionRef.current?.baseBlock.id === editingId) {
+      const idx = list.findIndex((b) => b.id === editingId);
+      if (idx >= 0) list[idx] = editSessionRef.current.baseBlock;
+      else list.push(editSessionRef.current.baseBlock);
+    }
+    return list;
+  }, [blocks, ocrBlocks, newBlock, activeTextDraft?.pageIndex, activeTextDraft?.blockId, pageIndex]);
 
   const activeBlock = useMemo(() => {
     if (!activeTextDraft || activeTextDraft.pageIndex !== pageIndex) return null;
-    return allBlocks.find((b) => b.id === activeTextDraft.blockId) ?? null;
-  }, [activeTextDraft, allBlocks, pageIndex]);
+    if (editSessionRef.current?.baseBlock.id === activeTextDraft.blockId) {
+      return editSessionRef.current.baseBlock;
+    }
+    return allBlocks.find((b) => b.id === activeTextDraft.blockId) ?? storeActiveBlock;
+  }, [activeTextDraft, allBlocks, pageIndex, storeActiveBlock]);
 
   const actionsRef = useRef<{
-    commit: () => Promise<void>;
+    commit: (textOverride?: string) => Promise<void>;
+    flush: () => Promise<void>;
     duplicate: () => Promise<void>;
     deleteLine: () => Promise<void>;
     makeLink: () => Promise<void>;
@@ -264,6 +357,13 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
         editableRef.current.innerText = activeTextDraft?.newText ?? activeBlock.text;
       }
       editableRef.current.focus();
+      if (activeBlock.isNew && editableRef.current.innerText === 'Type here') {
+        const range = document.createRange();
+        range.selectNodeContents(editableRef.current);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
     }
   }, [activeBlock?.id]);
 
@@ -271,6 +371,7 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
     if (!activeBlock || activeTool !== 'edit-text') return;
     setActiveTextEditActions({
       commit: () => actionsRef.current?.commit() ?? Promise.resolve(),
+      flush: () => actionsRef.current?.flush() ?? Promise.resolve(),
       duplicate: () => actionsRef.current?.duplicate() ?? Promise.resolve(),
       deleteLine: () => actionsRef.current?.deleteLine() ?? Promise.resolve(),
       makeLink: () => actionsRef.current?.makeLink() ?? Promise.resolve(),
@@ -279,9 +380,125 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
     return () => setActiveTextEditActions(null);
   }, [activeBlock?.id, activeTool]);
 
+  useEffect(() => {
+    if (!activeBlock || activeTool !== 'edit-text') return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (editableRef.current?.contains(target)) return;
+      if (target.closest('[data-text-inspector="true"]')) return;
+      if (target.closest('[data-text-move-handle="true"]')) return;
+      if (layerRef.current?.contains(target)) return;
+      if (target.closest('[data-text-edit-block="true"]')) return;
+      if (target.closest('button[aria-label^="Undo"]')) return;
+      void runSerializedFlush(() => actionsRef.current?.flush() ?? Promise.resolve());
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [activeBlock?.id, activeTool]);
+
+  useEffect(() => {
+    if (!activeBlock || !activeTextDraft || activeTool !== 'edit-text') {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      return;
+    }
+    if (isDraggingRef.current) return;
+    const session = editSessionRef.current;
+    if (!session || session.baseBlock.id !== activeTextDraft.blockId) return;
+    const liveText = editableRef.current?.innerText ?? activeTextDraft.newText;
+    if (!hasTextDraftChanges(session.baseBlock, activeTextDraft, liveText)) return;
+
+    const delayMs = hasTextFormatChanged(session.baseBlock, activeTextDraft) ? 10 : 120;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      syncTimerRef.current = null;
+      void runSilentSync();
+    }, delayMs);
+
+    return () => {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+    };
+  }, [activeBlock?.id, activeTextDraft, activeTool]);
+
   if (activeTool !== 'edit-text') return null;
 
+  const getDraftSnapshotKey = (d: NonNullable<typeof activeTextDraft>, text: string) =>
+    [
+      text,
+      d.x.toFixed(2),
+      d.y.toFixed(2),
+      d.fontSize.toFixed(2),
+      d.fontFamily,
+      d.fontWeight,
+      d.isItalic,
+      d.isUnderline,
+      d.color,
+      d.align,
+      d.lineHeight.toFixed(2),
+      d.letterSpacing.toFixed(2),
+    ].join('|');
+
+  const runSilentSync = async () => {
+    const session = editSessionRef.current;
+    const draft = useAppStore.getState().activeTextDraft;
+    if (!session || !draft || draft.pageIndex !== pageIndex || draft.blockId !== session.baseBlock.id) return;
+    const liveText = editableRef.current?.innerText ?? draft.newText;
+    const draftToCommit = liveText === draft.newText ? draft : { ...draft, newText: liveText };
+    if (!hasTextDraftChanges(session.baseBlock, draftToCommit, liveText)) return;
+
+    const snap = getDraftSnapshotKey(draftToCommit, liveText);
+    if (snap === session.lastSyncedSnapshot && session.didSync) return;
+
+    if (committingRef.current) {
+      resyncPendingRef.current = true;
+      return;
+    }
+    committingRef.current = true;
+    try {
+      const nextBytes = await commitTextBlockEdit(
+        session.baseBytes,
+        session.baseBlock,
+        draftToCommit,
+        customFonts,
+        embeddedFonts
+      );
+      if (editSessionRef.current !== session) return;
+      await silentApplyTextEdit(
+        session.cmdId,
+        session.baseBlock.isNew ? 'Add text' : 'Edit text',
+        nextBytes,
+        session.baseBytes
+      );
+      session.lastSyncedSnapshot = snap;
+      session.didSync = true;
+    } catch {
+      // Keep interactive draft open; final flush reports any error
+    } finally {
+      committingRef.current = false;
+      if (resyncPendingRef.current) {
+        resyncPendingRef.current = false;
+        void runSilentSync();
+      }
+    }
+  };
+
   const startEditing = (block: TextBlock) => {
+    const currentBytes = useAppStore.getState().pdfBytes;
+    if (currentBytes) {
+      editSessionRef.current = {
+        cmdId: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        baseBytes: currentBytes,
+        baseBlock: block,
+        lastSyncedSnapshot: '',
+        didSync: false,
+      };
+    }
     const sampledBg =
       block.bgColor ??
       (block.isNew
@@ -346,13 +563,16 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
       { ...block, bgColor: sampledBg }
     );
   };
+  startEditingRef.current = startEditing;
 
-  // Sejda UX: clicking blank page area adds a brand-new text box right where clicked
+  // Clicking blank area commits any active edit, or creates a new text box when idle
   const handleBlankAreaClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (activeBlock) {
-      setActiveTextDraft(null);
-      setNewBlock(null);
+      void runSerializedFlush(() => actionsRef.current?.flush() ?? Promise.resolve());
+      return;
+    }
+    if (useAppStore.getState().activeTextDraft || hasInFlightTextCommit()) {
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
@@ -406,25 +626,82 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
     startEditing(fresh);
   };
 
-  const handleCommit = async () => {
-    if (!pdfBytes || !activeBlock || !activeTextDraft || committing) return;
+  const handleCommit = async (textOverride?: string) => {
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    if (!pdfBytes || !activeBlock || !activeTextDraft) return;
+    while (committingRef.current) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+
+    const session = editSessionRef.current;
+    const baseBytes = session?.baseBytes ?? pdfBytes;
+    const baseBlock = session?.baseBlock ?? activeBlock;
+    const latestText = textOverride ?? editableRef.current?.innerText ?? activeTextDraft.newText;
+    const draftToCommit =
+      latestText === activeTextDraft.newText
+        ? activeTextDraft
+        : { ...activeTextDraft, newText: latestText };
+    const snap = getDraftSnapshotKey(draftToCommit, latestText);
+
+    if (session?.didSync && session.lastSyncedSnapshot === snap) {
+      editSessionRef.current = null;
+      setNewBlock(null);
+      setActiveTextDraft(null);
+      showToast(baseBlock.isNew ? 'Text added' : 'Text updated');
+      return;
+    }
+
+    committingRef.current = true;
     setCommitting(true);
+    useAppStore.getState().setTextEditBusy(true);
     try {
       const nextBytes = await commitTextBlockEdit(
-        pdfBytes,
-        activeBlock,
-        activeTextDraft,
+        baseBytes,
+        baseBlock,
+        draftToCommit,
         customFonts,
         embeddedFonts
       );
-      setNewBlock(null);
-      await applyDocumentEdit(activeBlock.isNew ? 'Add text' : 'Edit text', nextBytes);
-      showToast(activeBlock.isNew ? 'Text added' : 'Text updated');
+      if (session) {
+        await silentApplyTextEdit(
+          session.cmdId,
+          baseBlock.isNew ? 'Add text' : 'Edit text',
+          nextBytes,
+          session.baseBytes
+        );
+        editSessionRef.current = null;
+        setNewBlock(null);
+        setActiveTextDraft(null);
+      } else {
+        setNewBlock(null);
+        await applyDocumentEdit(baseBlock.isNew ? 'Add text' : 'Edit text', nextBytes);
+      }
+      showToast(baseBlock.isNew ? 'Text added' : 'Text updated');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to update text';
       showToast(msg);
     } finally {
+      committingRef.current = false;
       setCommitting(false);
+      useAppStore.getState().setTextEditBusy(false);
+    }
+  };
+
+  const handleFlush = async () => {
+    if (!activeBlock || !activeTextDraft) {
+      setActiveTextDraft(null);
+      setNewBlock(null);
+      return;
+    }
+    const liveText = editableRef.current?.innerText ?? activeTextDraft.newText;
+    if (hasTextDraftChanges(activeBlock, activeTextDraft, liveText)) {
+      await handleCommit(liveText);
+    } else {
+      setActiveTextDraft(null);
+      setNewBlock(null);
     }
   };
 
@@ -513,19 +790,77 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
     }
   };
 
+  const startDragMove = (
+    startClientX: number,
+    startClientY: number,
+    origX: number,
+    origY: number,
+    blockToOpen?: TextBlock
+  ) => {
+    let activated = !blockToOpen;
+    if (activated) isDraggingRef.current = true;
+    const onMove = (ev: PointerEvent) => {
+      const dist = Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY);
+      if (!activated) {
+        if (dist < 6) return;
+        activated = true;
+        isDraggingRef.current = true;
+        didDragBlockRef.current = true;
+        if (blockToOpen) {
+          setNewBlock(null);
+          startEditing(blockToOpen);
+        }
+      }
+      const dxPt = (ev.clientX - startClientX) / Math.max(0.1, scale);
+      const dyPt = (ev.clientY - startClientY) / Math.max(0.1, scale);
+      const nx = Math.max(4, Math.min(widthPt - 16, origX + dxPt));
+      const ny = Math.max(4, Math.min(heightPt - 12, origY + dyPt));
+      useAppStore.setState((s) =>
+        s.activeTextDraft ? { activeTextDraft: { ...s.activeTextDraft, x: nx, y: ny } } : s
+      );
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      isDraggingRef.current = false;
+      if (activated) {
+        void runSilentSync();
+      }
+      if (activated && blockToOpen) {
+        setTimeout(() => {
+          didDragBlockRef.current = false;
+        }, 0);
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+  };
+
   actionsRef.current = {
     commit: handleCommit,
+    flush: handleFlush,
     duplicate: handleDuplicateLine,
     deleteLine: handleDeleteLine,
     makeLink: handleMakeLink,
     cancel: () => {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      const session = editSessionRef.current;
+      editSessionRef.current = null;
+      pendingNextBlockRef.current = null;
       setActiveTextDraft(null);
       setNewBlock(null);
+      if (session?.didSync) {
+        void revertSilentTextEdit(session.cmdId, session.baseBytes);
+      }
     },
   };
 
   return (
     <div
+      ref={layerRef}
       className="absolute inset-0 z-10"
       style={{ cursor: 'text' }}
       onClick={handleBlankAreaClick}
@@ -552,31 +887,39 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
 
         if (isEditing && activeTextDraft) {
           const editFontStack = buildCssFontStack(activeTextDraft);
-          const formatChanged =
-            activeTextDraft.fontFamily !== block.fontFamily ||
-            Math.abs(activeTextDraft.fontSize - block.fontSize) > 0.05 ||
-            activeTextDraft.fontWeight !== block.fontWeight ||
-            activeTextDraft.isItalic !== block.isItalic ||
-            activeTextDraft.isUnderline !== Boolean(block.isUnderline) ||
-            activeTextDraft.color.toLowerCase() !== block.color.toLowerCase() ||
-            Math.abs(activeTextDraft.lineHeight - block.lineHeight) > 0.01 ||
-            activeTextDraft.align !== block.align ||
-            Math.abs(activeTextDraft.letterSpacing - block.letterSpacing) > 0.05;
+          const formatChanged = hasTextFormatChanged(block, activeTextDraft);
+          const positionChanged = hasTextPositionChanged(block, activeTextDraft);
           const cssTrack = (activeTextDraft.letterSpacing + (calibratedSpacingRef.current ?? 0)) * scale;
           const isPristine =
             !block.isNew &&
             !formatChanged &&
+            !positionChanged &&
             activeTextDraft.newText === activeTextDraft.originalText;
 
           return (
-            <div
-              key={`${block.id}-editing`}
-              ref={editableRef}
-              contentEditable
-              suppressContentEditableWarning
-              dir={activeTextDraft.dir}
-              aria-label="Edit PDF text block"
-              onClick={(e) => e.stopPropagation()}
+            <React.Fragment key={`${block.id}-editing`}>
+              {!block.isNew && positionChanged && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none"
+                  style={{
+                    position: 'absolute',
+                    left: block.x * scale - 1,
+                    top: block.y * scale - 1,
+                    width: block.width * scale + 2,
+                    height: block.height * scale + 2,
+                    backgroundColor: activeTextDraft.bgColor || block.bgColor || '#FFFFFF',
+                    zIndex: 24,
+                  }}
+                />
+              )}
+              <div
+                ref={editableRef}
+                contentEditable
+                suppressContentEditableWarning
+                dir={activeTextDraft.dir}
+                aria-label="Edit PDF text block"
+                onClick={(e) => e.stopPropagation()}
               onInput={(e) => {
                 setActiveTextDraft({
                   ...activeTextDraft,
@@ -586,11 +929,10 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                   e.preventDefault();
-                  void handleCommit();
+                  void runSerializedFlush(() => actionsRef.current?.flush() ?? Promise.resolve());
                 } else if (e.key === 'Escape') {
                   e.preventDefault();
-                  setActiveTextDraft(null);
-                  setNewBlock(null);
+                  actionsRef.current?.cancel();
                 }
               }}
               style={{
@@ -605,7 +947,12 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
                 fontWeight: activeTextDraft.fontWeight,
                 fontStyle: activeTextDraft.isItalic ? 'italic' : 'normal',
                 textDecoration: activeTextDraft.isUnderline ? 'underline' : 'none',
-                lineHeight: 1.12,
+                lineHeight:
+                  block.lines.length > 1 ||
+                  activeTextDraft.newText.includes('\n') ||
+                  Math.abs(activeTextDraft.lineHeight - block.lineHeight) > 0.01
+                    ? activeTextDraft.lineHeight
+                    : 1.12,
                 letterSpacing: cssTrack,
                 color: isPristine ? 'transparent' : activeTextDraft.color,
                 caretColor: activeTextDraft.color || '#007AFF',
@@ -615,29 +962,81 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
                 backgroundColor: isPristine
                   ? 'transparent'
                   : activeTextDraft.bgColor || block.bgColor || '#FFFFFF',
-                outline: '1.5px dashed rgba(0, 122, 255, 0.85)',
-                borderRadius: '2px',
+                outline: 'none',
+                borderRadius: '0',
                 padding: '0',
                 whiteSpace: isPristine ? 'pre' : 'pre-wrap',
                 boxShadow: 'none',
                 zIndex: 25,
               }}
             />
+              <ObservedTextSelectionBorder
+                targetRef={editableRef}
+                fallbackWidth={Math.max(24, activeTextDraft.width * scale + 2)}
+                fallbackHeight={activeTextDraft.height * scale}
+                left={activeTextDraft.x * scale}
+                top={activeTextDraft.y * scale}
+                transform={activeTextDraft.angleDeg ? `rotate(${-activeTextDraft.angleDeg}deg)` : undefined}
+                transformOrigin="0% 80%"
+                zIndex={25}
+                depsKey={`${block.id}|${activeTextDraft.fontSize}|${scale}|${activeTextDraft.align}`}
+                onMoveStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  startDragMove(e.clientX, e.clientY, activeTextDraft.x, activeTextDraft.y);
+                }}
+              />
+            </React.Fragment>
           );
         }
+
+        const boxWidth = block.width * scale + 2;
+        const boxHeight = block.height * scale + 2;
 
         return (
           <div
             key={block.id}
             role="button"
             tabIndex={0}
+            data-text-edit-block="true"
             aria-label={`Edit text: ${block.text.slice(0, 40)}`}
             onMouseEnter={() => setHoveredId(block.id)}
             onMouseLeave={() => setHoveredId(null)}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              // Allow direct drag-to-move from hovered blocks when no dirty active box is pending commit
+              const dirtyActive =
+                activeBlock &&
+                activeTextDraft &&
+                hasTextDraftChanges(
+                  activeBlock,
+                  activeTextDraft,
+                  editableRef.current?.innerText ?? activeTextDraft.newText
+                );
+              if (!dirtyActive && !getActiveTextEditActions() && !hasInFlightTextCommit()) {
+                startDragMove(e.clientX, e.clientY, block.x, block.y, block);
+              }
+            }}
             onClick={(e) => {
               e.stopPropagation();
-              setNewBlock(null);
-              startEditing(block);
+              if (didDragBlockRef.current) {
+                didDragBlockRef.current = false;
+                return;
+              }
+              void (async () => {
+                if (activeBlock && activeTextDraft) {
+                  const liveText = editableRef.current?.innerText ?? activeTextDraft.newText;
+                  if (hasTextDraftChanges(activeBlock, activeTextDraft, liveText)) {
+                    pendingNextBlockRef.current = { x: block.x, y: block.y, text: block.text };
+                    await runSerializedFlush(() => actionsRef.current?.flush() ?? Promise.resolve());
+                    return;
+                  }
+                } else if (getActiveTextEditActions() || hasInFlightTextCommit()) {
+                  await flushActiveTextEdit();
+                }
+                setNewBlock(null);
+                startEditing(block);
+              })();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') startEditing(block);
@@ -646,17 +1045,17 @@ export const TextEditLayer: React.FC<TextEditLayerProps> = ({
               position: 'absolute',
               left: block.x * scale - 1,
               top: block.y * scale - 1,
-              width: block.width * scale + 2,
-              height: block.height * scale + 2,
+              width: boxWidth,
+              height: boxHeight,
               transform: block.angleDeg ? `rotate(${-block.angleDeg}deg)` : undefined,
               transformOrigin: '0% 80%',
-              borderRadius: '2px',
-              cursor: 'text',
-              border: isHovered ? '1.5px dashed rgba(0, 122, 255, 0.85)' : '1.5px dashed transparent',
+              cursor: 'move',
+              border: 'none',
               backgroundColor: 'transparent',
-              transition: 'border-color 90ms ease',
             }}
-          />
+          >
+            {isHovered && <TextSelectionBorder width={boxWidth} height={boxHeight} />}
+          </div>
         );
       })}
     </div>

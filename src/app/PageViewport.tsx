@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { extractPageTextItems, renderPdfJsPage } from '../engine/pdfjsClient';
+import { renderPdfJsPage } from '../engine/pdfjsClient';
 import { mupdfClient } from '../engine/mupdfClient';
 import { useAppStore } from '../store/useAppStore';
 import { IconButton } from '../components/AppleUI';
@@ -8,7 +8,7 @@ import { computeDeletedIndices, computeDuplicatedIndices } from '../features/pag
 import { TextEditLayer } from '../features/edit-text/TextEditLayer';
 import { AnnotationLayer } from '../features/annotate/AnnotationLayer';
 import { FormLayer } from '../features/forms/FormLayer';
-import type { PageMeta, RawTextItem } from '../types/folio';
+import type { PageMeta } from '../types/papelle';
 
 interface PageCanvasProps {
   doc: PDFDocumentProxy;
@@ -20,7 +20,7 @@ interface PageCanvasProps {
   onRequestOcr?: (pageIndex: number) => void;
 }
 
-const PageCard: React.FC<PageCanvasProps> = ({
+const PageCard: React.FC<PageCanvasProps> = React.memo(({
   doc,
   meta,
   totalPages,
@@ -32,11 +32,9 @@ const PageCard: React.FC<PageCanvasProps> = ({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [inView, setInView] = useState(false);
-  const activeTool = useAppStore((s) => s.activeTool);
   const pdfBytes = useAppStore((s) => s.pdfBytes);
   const applyDocumentEdit = useAppStore((s) => s.applyDocumentEdit);
   const showToast = useAppStore((s) => s.showToast);
-  const [selectItems, setSelectItems] = useState<RawTextItem[]>([]);
 
   const widthPx = Math.round(meta.widthPt * scale);
   const heightPx = Math.round(meta.heightPt * scale);
@@ -77,7 +75,7 @@ const PageCard: React.FC<PageCanvasProps> = ({
     let cancelled = false;
     let cancelRender: (() => void) | null = null;
 
-    void renderPdfJsPage(doc, meta.index, scale, canvasRef.current)
+    void renderPdfJsPage(doc, meta.index, scale, canvasRef.current, undefined, () => cancelled)
       .then((res) => {
         if (cancelled) res.cancel();
         else cancelRender = res.cancel;
@@ -89,17 +87,6 @@ const PageCard: React.FC<PageCanvasProps> = ({
       if (cancelRender) cancelRender();
     };
   }, [doc, meta.index, meta.rotation, meta.widthPt, meta.heightPt, scale, inView]);
-
-  useEffect(() => {
-    if (!inView || activeTool !== 'select') return;
-    let cancelled = false;
-    void extractPageTextItems(doc, meta.index).then((items) => {
-      if (!cancelled) setSelectItems(items);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [doc, meta.index, inView, activeTool]);
 
   return (
     <div className="flex flex-col items-center gap-1.5">
@@ -190,35 +177,13 @@ const PageCard: React.FC<PageCanvasProps> = ({
         {inView ? (
           <>
             <canvas ref={canvasRef} className="block rounded-[6px]" />
-            {activeTool === 'select' && (
-              <div className="papelle-text-layer">
-                {selectItems.map((it) => {
-                  const [a, b, , , e, f] = it.transform;
-                  const fs = Math.hypot(a, b) || it.height || 12;
-                  const top = (meta.heightPt - f - fs * 0.85) * scale;
-                  const left = e * scale;
-                  return (
-                    <span
-                      key={it.id}
-                      style={{
-                        left,
-                        top,
-                        fontSize: fs * scale,
-                        fontFamily: `"${it.fontFamily || 'sans-serif'}", sans-serif`,
-                      }}
-                    >
-                      {it.str}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
             <TextEditLayer
               doc={doc}
               pageIndex={meta.index}
               widthPt={meta.widthPt}
               heightPt={meta.heightPt}
               scale={scale}
+              inView={inView}
               canvasRef={canvasRef}
               onRequestOcr={onRequestOcr}
             />
@@ -241,7 +206,7 @@ const PageCard: React.FC<PageCanvasProps> = ({
       </div>
     </div>
   );
-};
+});
 
 interface PageViewportProps {
   viewportRef: React.RefObject<HTMLDivElement | null>;

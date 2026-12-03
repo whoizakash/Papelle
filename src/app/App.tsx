@@ -11,6 +11,7 @@ import { AnnotateContextualBar } from '../features/annotate/AnnotateContextualBa
 import { MoreToolsContextualBar } from '../features/tools/MoreToolsContextualBar';
 import { TextInspector } from '../features/edit-text/TextInspector';
 import { FindReplaceBar } from '../features/edit-text/FindReplaceBar';
+import { flushActiveTextEdit } from '../features/edit-text/textEditCallbacks';
 import { commitOverlayObjectsToPdf } from '../engine/annotEngine';
 import { runLocalOcrOnPage } from '../engine/ocrClient';
 import { PasswordModal } from './PasswordModal';
@@ -21,7 +22,6 @@ import { mupdfClient } from '../engine/mupdfClient';
 
 export const App: React.FC = () => {
   const pdfDoc = useAppStore((s) => s.pdfDoc);
-  const pdfBytes = useAppStore((s) => s.pdfBytes);
   const fileName = useAppStore((s) => s.fileName);
   const pagesMeta = useAppStore((s) => s.pagesMeta);
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
@@ -87,13 +87,20 @@ export const App: React.FC = () => {
     setZoom(Math.min(2.2, Math.max(0.35, next)), 'fit-page');
   }, [pagesMeta, setZoom]);
 
-  // Auto fit-width when a new document loads
+  const autoFitDocRef = useRef<string | null>(null);
+
+  // Auto fit-width ONLY when opening a document (not on every text/annotation commit)
   useEffect(() => {
-    if (pdfDoc && pagesMeta.length > 0) {
-      const id = requestAnimationFrame(() => fitWidth());
-      return () => cancelAnimationFrame(id);
+    if (!pdfDoc || pagesMeta.length === 0) {
+      autoFitDocRef.current = null;
+      return;
     }
-  }, [pdfDoc, pagesMeta.length, fitWidth]);
+    const key = fileName || '__doc__';
+    if (autoFitDocRef.current === key) return;
+    autoFitDocRef.current = key;
+    const id = requestAnimationFrame(() => fitWidth());
+    return () => cancelAnimationFrame(id);
+  }, [pdfDoc, fileName, pagesMeta.length, fitWidth]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -139,9 +146,10 @@ export const App: React.FC = () => {
   }, [scale, setZoom]);
 
   const handleDownloadExport = async () => {
-    if (!pdfBytes) return;
-    let outBytes = pdfBytes;
-    const { overlays, customFonts } = useAppStore.getState();
+    await flushActiveTextEdit();
+    const { pdfBytes: latestBytes, overlays, customFonts } = useAppStore.getState();
+    if (!latestBytes) return;
+    let outBytes = latestBytes;
     if (overlays.length > 0) {
       outBytes = await commitOverlayObjectsToPdf(outBytes, overlays, customFonts);
     }

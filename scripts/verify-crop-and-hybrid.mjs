@@ -45,7 +45,8 @@ const ed = page.getByLabel('Edit PDF text block');
 await ed.click();
 await page.keyboard.press('End');
 await page.keyboard.type('SSS');
-await page.getByRole('button', { name: 'Apply' }).click();
+// Auto-commit by clicking blank space outside the text block
+await page.mouse.click(pageRect.x + 40, pageRect.y + 40);
 await page.getByText('Text updated').waitFor({ timeout: 10000 });
 await page.waitForTimeout(600);
 

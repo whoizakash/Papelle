@@ -49,7 +49,6 @@ writeFileSync(resolve('test-fixtures/10-scanned-text.pdf'), await scanDoc.save()
 await page.goto(url, { waitUntil: 'networkidle' });
 await page.locator('input[type="file"]').setInputFiles(resolve('test-fixtures/09-acroform.pdf'));
 await page.getByText('09-acroform.pdf').waitFor({ timeout: 15000 });
-await page.getByRole('tab', { name: 'Select' }).click();
 await page.waitForTimeout(400);
 
 const nameInput = page.getByRole('textbox', { name: /full_name/i });
@@ -80,11 +79,16 @@ await page.waitForTimeout(300);
 await page.screenshot({ path: resolve(outDir, 'phase5-compress-diff.png') });
 await page.keyboard.press('Escape');
 
-// 3. Test Local Tesseract.js OCR on scanned PDF
+// 3. Test Local Tesseract.js OCR on scanned PDF (via Edit Text scanned-page banner, since OCR was removed from More tab)
 await page.locator('input[type="file"]').first().setInputFiles(resolve('test-fixtures/10-scanned-text.pdf'));
 await page.getByText('10-scanned-text.pdf').waitFor({ timeout: 10000 });
 await page.getByRole('tab', { name: 'More' }).click();
-await page.getByRole('button', { name: 'OCR Page' }).click();
+const moreOcrCount = await page.getByRole('button', { name: 'OCR Page' }).count();
+if (moreOcrCount !== 0) {
+  throw new Error(`Expected OCR Page button removed from More tab, found ${moreOcrCount}`);
+}
+await page.getByRole('tab', { name: 'Edit Text' }).click();
+await page.getByRole('button', { name: /Scanned page detected/i }).click();
 await page.getByText(/OCR complete/i).waitFor({ timeout: 45000 });
 await page.waitForTimeout(400);
 const ocrBlocks = await page.locator('[aria-label^="Edit text:"]').count();

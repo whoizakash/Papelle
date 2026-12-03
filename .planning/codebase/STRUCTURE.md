@@ -32,7 +32,7 @@ pdf-editor/
 │   │   └── pages/__tests__/    # Vitest unit tests for page operations
 │   ├── store/                  # Zustand global application store (`useAppStore.ts`)
 │   ├── styles/                 # Local `@font-face` declarations (`fonts.css`)
-│   ├── types/                  # Shared TypeScript domain interfaces (`folio.ts`)
+│   ├── types/                  # Shared TypeScript domain interfaces (`papelle.ts`)
 │   └── workers/                # Dedicated Web Workers (`mupdf.worker.ts`)
 ├── test-fixtures/              # 16 synthetic/edge-case PDFs for automated & manual verification
 ├── index.html                  # Vite HTML entry point
@@ -79,7 +79,7 @@ pdf-editor/
 
 **`src/types/`:**
 - Purpose: Canonical TypeScript definitions shared across all layers.
-- Contains: `src/types/folio.ts`
+- Contains: `src/types/papelle.ts`
 
 **`src/styles/`:**
 - Purpose: Static CSS `@font-face` rules for the 5 bundled font families (20 TTF weights/styles).
@@ -91,7 +91,7 @@ pdf-editor/
 
 **`scripts/`:**
 - Purpose: Build asset synchronization, fixture generation, and Playwright browser verification suites.
-- Contains: `sync-assets.mjs`, `generate-test-pdfs.mjs`, and `verify-*.mjs` scripts (`verify-phase1.mjs` through `verify-phase6.mjs`, `verify-annotate-colors.mjs`, `verify-crop-and-hybrid.mjs`, `verify-eraser.mjs`, `verify-paragraph-edit.mjs`, `verify-seamless-font.mjs`, `verify-sejda-features.mjs`, `verify-wheel-zoom.mjs`).
+- Contains: `sync-assets.mjs`, `generate-test-pdfs.mjs`, and `verify-*.mjs` scripts (`verify-phase1.mjs` through `verify-phase6.mjs`, `verify-annotate-colors.mjs`, `verify-crop-and-hybrid.mjs`, `verify-eraser.mjs`, `verify-paragraph-edit.mjs`, `verify-seamless-font.mjs`, `verify-papelle-features.mjs`, `verify-wheel-zoom.mjs`).
 
 **`test-fixtures/`:**
 - Purpose: Representative PDF test corpus covering Word-style docs, invoices, multi-column layouts, LaTeX, rotated text, Unicode ligatures, monospace code, Standard-14 fonts, AcroForms, scanned/image-only pages, 200-page stress tests, subsetted fonts, and cropboxes (`01-word-style.pdf` through `15-cropbox-hybrid.pdf`).
@@ -149,7 +149,7 @@ pdf-editor/
 
 **New Feature Mode / Tool:**
 - Primary UI & interaction code: `src/features/<feature-name>/` (contextual bar, overlay layer, and modals)
-- Tool union types: `src/types/folio.ts` (`MainTool` or `AnnotateSubTool`)
+- Tool union types: `src/types/papelle.ts` (`MainTool` or `AnnotateSubTool`)
 - Store wiring: `src/store/useAppStore.ts` and tool registration in `src/app/Toolbar.tsx`, `src/app/MobileBottomBar.tsx`, and `src/app/App.tsx`
 - Unit tests: `src/features/<feature-name>/__tests__/<module>.test.ts`
 

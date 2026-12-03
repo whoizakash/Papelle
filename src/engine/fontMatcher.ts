@@ -1,6 +1,6 @@
 import fontkit from '@pdf-lib/fontkit';
 import { StandardFonts } from 'pdf-lib';
-import type { CustomFontEntry } from '../types/folio';
+import type { CustomFontEntry } from '../types/papelle';
 
 export type BundledFontFamily =
   | 'Liberation Sans'
@@ -30,6 +30,59 @@ export const BUNDLED_FONT_FAMILIES: BundledFontFamily[] = [
   'Carlito',
   'Caladea',
 ];
+
+export interface EditorFontOption {
+  value: string;
+  label: string;
+  bundled: BundledFontFamily;
+  cssStack: string;
+}
+
+export const EDITOR_FONT_OPTIONS: EditorFontOption[] = [
+  { value: 'Arial', label: 'Arial', bundled: 'Liberation Sans', cssStack: '"Arial", "Liberation Sans", sans-serif' },
+  { value: 'Calibri', label: 'Calibri', bundled: 'Carlito', cssStack: '"Calibri", "Carlito", sans-serif' },
+  { value: 'Cambria', label: 'Cambria', bundled: 'Caladea', cssStack: '"Cambria", "Caladea", serif' },
+  { value: 'Courier New', label: 'Courier New', bundled: 'Liberation Mono', cssStack: '"Courier New", "Liberation Mono", monospace' },
+  { value: 'Georgia', label: 'Georgia', bundled: 'Caladea', cssStack: '"Georgia", "Caladea", serif' },
+  { value: 'Helvetica', label: 'Helvetica', bundled: 'Liberation Sans', cssStack: '"Helvetica", "Liberation Sans", sans-serif' },
+  { value: 'Times New Roman', label: 'Times New Roman', bundled: 'Liberation Serif', cssStack: '"Times New Roman", "Liberation Serif", serif' },
+  { value: 'Verdana', label: 'Verdana', bundled: 'Liberation Sans', cssStack: '"Verdana", "Liberation Sans", sans-serif' },
+];
+
+const BUNDLED_TO_DISPLAY: Record<BundledFontFamily, string> = {
+  'Liberation Sans': 'Arial',
+  Carlito: 'Calibri',
+  Caladea: 'Cambria',
+  'Liberation Serif': 'Times New Roman',
+  'Liberation Mono': 'Courier New',
+};
+
+export function toDisplayFontOption(fontFamily: string): string {
+  if (EDITOR_FONT_OPTIONS.some((o) => o.value === fontFamily)) return fontFamily;
+  if (fontFamily in BUNDLED_TO_DISPLAY) {
+    return BUNDLED_TO_DISPLAY[fontFamily as BundledFontFamily];
+  }
+  return fontFamily;
+}
+
+export function resolveBundledFontFamily(family: string): BundledFontFamily {
+  if (BUNDLED_FONT_FAMILIES.includes(family as BundledFontFamily)) {
+    return family as BundledFontFamily;
+  }
+  const opt = EDITOR_FONT_OPTIONS.find((o) => o.value.toLowerCase() === family.toLowerCase());
+  return opt?.bundled ?? 'Liberation Sans';
+}
+
+export function resolveEditorFontCssStack(family: string): string {
+  const opt = EDITOR_FONT_OPTIONS.find((o) => o.value.toLowerCase() === family.toLowerCase());
+  if (opt) return opt.cssStack;
+  if (family === 'Carlito') return '"Carlito", "Calibri", sans-serif';
+  if (family === 'Caladea') return '"Caladea", "Cambria", serif';
+  if (family === 'Liberation Serif') return '"Liberation Serif", "Times New Roman", serif';
+  if (family === 'Liberation Mono') return '"Liberation Mono", "Courier New", monospace';
+  if (family === 'Liberation Sans') return '"Liberation Sans", "Arial", sans-serif';
+  return `"${family}", "Liberation Sans", sans-serif`;
+}
 
 const TTF_MAP: Record<BundledFontFamily, { regular: string; bold: string; italic: string; bolditalic: string }> = {
   'Liberation Sans': {
@@ -313,9 +366,7 @@ export async function loadBundledFontBytes(
   const custom = customFonts.find((cf) => cf.name === family);
   if (custom) return custom.bytes;
 
-  const normalized = BUNDLED_FONT_FAMILIES.includes(family as BundledFontFamily)
-    ? (family as BundledFontFamily)
-    : 'Liberation Sans';
+  const normalized = resolveBundledFontFamily(family);
   const ttfFile = getTtfFilename(normalized, weight, isItalic);
 
   const cached = fontBytesCache.get(ttfFile);

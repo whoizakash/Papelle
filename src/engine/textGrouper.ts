@@ -1,7 +1,18 @@
-import type { CustomFontEntry, RawTextItem, TextBlock, TextLine } from '../types/folio';
+import type { CustomFontEntry, GraphicBarrier, RawTextItem, TextBlock, TextLine } from '../types/papelle';
 import { matchPdfFont } from './fontMatcher';
 
 const RTL_REGEX = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+const ICON_FONT_RE =
+  /fontawesome|font\s?awesome|material\s?(?:icons|symbols)|icomoon|lucide|feather|ionicons|glyphicons|wingdings|webdings|zapfdingbats|dingbats/i;
+const PUA_ONLY_RE = /^[\u0000-\u001F\uE000-\uF8FF\uFFFD\s]+$/;
+
+function isIconGlyphItem(raw: RawTextItem): boolean {
+  const fontDesc = `${raw.fontName ?? ''} ${raw.fontFamily ?? ''}`;
+  if (ICON_FONT_RE.test(fontDesc)) return true;
+  const trimmed = raw.str.trim();
+  if (!trimmed) return false;
+  return PUA_ONLY_RE.test(trimmed);
+}
 
 export function normalizeLigatures(str: string): string {
   return str
@@ -17,9 +28,11 @@ export function normalizeLigatures(str: string): string {
 interface PositionedItem {
   raw: RawTextItem;
   x: number; // left edge in top-down pts
+  visX: number; // visible left edge (leading whitespace trimmed)
   topY: number; // top edge in top-down pts
   baselineY: number; // PDF bottom-up baseline Y
   width: number;
+  visWidth: number; // visible ink width (trailing whitespace trimmed)
   height: number;
   fontSize: number;
   angleDeg: number;
@@ -35,16 +48,62 @@ function toPositionedItem(raw: RawTextItem, pageHeightPt: number): PositionedIte
   const baselineY = raw.exactBaselineY ?? f;
   const topY = pageHeightPt - baselineY - fontSize * 0.88;
 
+  const leadSpaces = raw.str.match(/^\s+/)?.[0].length ?? 0;
+  const trailSpaces = raw.str.match(/\s+$/)?.[0].length ?? 0;
+  const spaceUnitW = raw.str.length > 0 ? Math.min(fontSize * 0.34, width / raw.str.length) : 0;
+  const visX = e + leadSpaces * spaceUnitW;
+  const visWidth = Math.max(1, width - (leadSpaces + trailSpaces) * spaceUnitW);
+
   return {
     raw,
     x: e,
+    visX,
     topY,
     baselineY,
     width,
+    visWidth,
     height,
     fontSize,
     angleDeg,
   };
+}
+
+function hasInterveningBarrier(
+  groupLeft: number,
+  groupRight: number,
+  itemLeft: number,
+  itemRight: number,
+  bandTop: number,
+  bandBottom: number,
+  minFs: number,
+  barriers: GraphicBarrier[]
+): boolean {
+  let gapLeft: number;
+  let gapRight: number;
+  if (itemLeft >= groupRight) {
+    gapLeft = groupRight;
+    gapRight = itemLeft;
+  } else if (groupLeft >= itemRight) {
+    gapLeft = itemRight;
+    gapRight = groupLeft;
+  } else {
+    return false;
+  }
+  if (gapRight - gapLeft <= 0.5) return false;
+
+  const outerLeft = Math.min(groupLeft, itemLeft);
+  const outerRight = Math.max(groupRight, itemRight);
+
+  for (const b of barriers) {
+    const vOv = Math.min(bandBottom, b.y + b.height) - Math.max(bandTop, b.y);
+    if (vOv <= Math.max(1, minFs * 0.2)) continue;
+    // Skip container backgrounds/borders enclosing both items
+    if (b.x <= outerLeft + 1 && b.x + b.width >= outerRight - 1) continue;
+    const bMid = b.x + b.width / 2;
+    if (bMid > gapLeft + 0.2 && bMid < gapRight - 0.2) return true;
+    if (b.x >= gapLeft - 1 && b.x + b.width <= gapRight + 1) return true;
+  }
+  return false;
 }
 
 function angleDiff(a: number, b: number): number {
@@ -59,14 +118,29 @@ export function groupTextItemsIntoBlocks(
   pageWidthPt: number,
   pageHeightPt: number,
   customFonts: CustomFontEntry[] = [],
-  mode: 'line' | 'paragraph' = 'paragraph'
+  mode: 'line' | 'paragraph' = 'paragraph',
+  graphicBarriers: GraphicBarrier[] = []
 ): TextBlock[] {
   if (rawItems.length === 0) return [];
 
-  const positioned = rawItems
+  const nonEmptyPositioned = rawItems
     .filter((r) => r.str.trim().length > 0)
     .map((r) => toPositionedItem(r, pageHeightPt));
 
+  if (nonEmptyPositioned.length === 0) return [];
+
+  // Include all non-empty items (including icon glyphs and styled spans) as merge barriers
+  const barriers: GraphicBarrier[] = [
+    ...graphicBarriers,
+    ...nonEmptyPositioned.map((p) => ({
+      x: p.visX,
+      y: p.topY,
+      width: p.visWidth,
+      height: p.height,
+    })),
+  ];
+
+  const positioned = nonEmptyPositioned.filter((p) => !isIconGlyphItem(p.raw));
   if (positioned.length === 0) return [];
 
   // 1. Group into logical lines
@@ -76,7 +150,7 @@ export function groupTextItemsIntoBlocks(
     if (Math.abs(dy) > Math.min(p1.fontSize, p2.fontSize) * 0.35) {
       return dy;
     }
-    return p1.x - p2.x;
+    return p1.visX - p2.visX;
   });
 
   const lineGroups: PositionedItem[][] = [];
@@ -93,14 +167,34 @@ export function groupTextItemsIntoBlocks(
       const baselineClose = Math.abs(anchor.baselineY - item.baselineY) <= Math.max(1.2, minFs * 0.28);
       if (!baselineClose) continue;
 
-      // Column separation check & wrap check: do not merge items separated by a wide gap or wrapped to the left on a shifted baseline
-      const rightEdge = Math.max(...group.map((g) => g.x + g.width));
-      const leftEdge = Math.min(...group.map((g) => g.x));
-      if (Math.abs(anchor.baselineY - item.baselineY) > minFs * 0.12 && item.x + item.width <= rightEdge - minFs * 0.2) {
+      // Column separation check, wrap check, and intervening icon/design barrier check
+      const rightEdge = Math.max(...group.map((g) => g.visX + g.visWidth));
+      const leftEdge = Math.min(...group.map((g) => g.visX));
+      if (
+        Math.abs(anchor.baselineY - item.baselineY) > minFs * 0.12 &&
+        item.visX + item.visWidth <= rightEdge - minFs * 0.2
+      ) {
         continue;
       }
-      const gap = item.x >= rightEdge ? item.x - rightEdge : leftEdge - (item.x + item.width);
-      if (gap > avgFs * 2.4) continue;
+      const gap = item.visX >= rightEdge ? item.visX - rightEdge : leftEdge - (item.visX + item.visWidth);
+      if (gap > avgFs * 1.15) continue;
+
+      const bandTop = Math.min(anchor.topY, item.topY);
+      const bandBottom = Math.max(anchor.topY + anchor.height, item.topY + item.height);
+      if (
+        hasInterveningBarrier(
+          leftEdge,
+          rightEdge,
+          item.visX,
+          item.visX + item.visWidth,
+          bandTop,
+          bandBottom,
+          minFs,
+          barriers
+        )
+      ) {
+        continue;
+      }
 
       // Preserve inline style boundaries (bold/italic/color/font/size) so editing never overwrites style
       const sizeDelta = Math.abs(anchor.fontSize - item.fontSize) / Math.max(1, avgFs);
@@ -121,14 +215,14 @@ export function groupTextItemsIntoBlocks(
 
   // Convert each line group into a TextLine
   const lines: TextLine[] = lineGroups.map((group, lineIdx) => {
-    const ordered = [...group].sort((a, b) => a.x - b.x);
+    const ordered = [...group].sort((a, b) => a.visX - b.visX);
     let lineText = '';
     for (let i = 0; i < ordered.length; i++) {
       const cur = ordered[i];
       const normalizedStr = normalizeLigatures(cur.raw.str);
       if (i > 0) {
         const prev = ordered[i - 1];
-        const gap = cur.x - (prev.x + prev.width);
+        const gap = cur.visX - (prev.visX + prev.visWidth);
         if (gap > cur.fontSize * 0.18 && !lineText.endsWith(' ') && !normalizedStr.startsWith(' ')) {
           lineText += ' ';
         }
@@ -137,7 +231,7 @@ export function groupTextItemsIntoBlocks(
     }
 
     // Dominant style from widest item
-    const dominant = ordered.reduce((best, cur) => (cur.width > best.width ? cur : best), ordered[0]);
+    const dominant = ordered.reduce((best, cur) => (cur.visWidth > best.visWidth ? cur : best), ordered[0]);
     const match = matchPdfFont(dominant.raw.fontName, {
       resolvedFamily: dominant.raw.fontFamily,
       weight: dominant.raw.fontWeight,
@@ -148,8 +242,8 @@ export function groupTextItemsIntoBlocks(
       hasEmbeddedMatch: Boolean(dominant.raw.embeddedFontKey),
     });
 
-    const minX = Math.min(...ordered.map((o) => o.x));
-    const maxX = Math.max(...ordered.map((o) => o.x + o.width));
+    const minX = Math.min(...ordered.map((o) => o.visX));
+    const maxX = Math.max(...ordered.map((o) => o.visX + o.visWidth));
     const minY = Math.min(...ordered.map((o) => o.topY));
     const maxY = Math.max(...ordered.map((o) => o.topY + o.height));
 
@@ -158,7 +252,7 @@ export function groupTextItemsIntoBlocks(
     return {
       id: `p${pageIndex}-line-${lineIdx}`,
       items: ordered.map((o) => o.raw),
-      text: lineText.trimEnd(),
+      text: lineText.trim(),
       x: minX,
       y: minY,
       baselineY: dominant.baselineY,

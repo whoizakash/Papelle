@@ -2,7 +2,7 @@ import { createWorker } from 'tesseract.js';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { renderPdfJsPage } from './pdfjsClient';
-import type { TextBlock } from '../types/folio';
+import type { TextBlock } from '../types/papelle';
 
 function sampleBackgroundColor(
   ctx: CanvasRenderingContext2D,

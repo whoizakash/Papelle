@@ -7,7 +7,7 @@ import { stripSubsetPrefix } from '../../engine/fontMatcher';
 import { groupTextItemsIntoBlocks } from '../../engine/textGrouper';
 import { commitTextBlockEdit } from '../../engine/textEditor';
 import { useAppStore } from '../../store/useAppStore';
-import type { TextBlock } from '../../types/folio';
+import type { TextBlock } from '../../types/papelle';
 
 interface FindMatch {
   pageIndex: number;

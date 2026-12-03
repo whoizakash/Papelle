@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { groupTextItemsIntoBlocks, normalizeLigatures } from '../textGrouper';
-import type { RawTextItem } from '../../types/folio';
+import type { RawTextItem } from '../../types/papelle';
 
 function makeItem(
   id: string,
@@ -103,5 +103,43 @@ describe('textGrouper', () => {
     expect(blocks).toHaveLength(1);
     expect(blocks[0].text).toBe('1. CHARACTER FOUNDATIONSSS');
     expect(blocks[0].width).toBeCloseTo(158.2, 1);
+  });
+
+  it('keeps icon-separated contact row segments independent and never swallows intervening icon glyphs', () => {
+    const iconPhone = { ...makeItem('i1', '\uF095', 30, 700, 9, 9.5, 'FontAwesome'), color: '#3b82f6' };
+    const phoneNum = makeItem('t1', '8197275594', 44, 700, 56, 9.5, 'Inter');
+    const iconAt = { ...makeItem('i2', '\uF1FA', 110, 700, 9, 9.5, 'FontAwesome'), color: '#3b82f6' };
+    const email = makeItem('t2', 'akashshekar790@gmail.com', 124, 700, 128, 9.5, 'Inter');
+    const iconLink = { ...makeItem('i3', '\uF0C1', 262, 700, 9, 9.5, 'FontAwesome'), color: '#3b82f6' };
+    const linkedin = makeItem('t3', 'https://www.linkedin.com/in/akashshekar', 276, 700, 175, 9.5, 'Inter');
+    const iconPin = { ...makeItem('i4', '\uF041', 461, 700, 9, 9.5, 'FontAwesome'), color: '#3b82f6' };
+    const city = makeItem('t4', 'Bengaluru', 475, 700, 48, 9.5, 'Inter');
+
+    const blocks = groupTextItemsIntoBlocks(
+      [iconPhone, phoneNum, iconAt, email, iconLink, linkedin, iconPin, city],
+      0,
+      612,
+      792,
+      [],
+      'line'
+    );
+    expect(blocks.map((b) => b.text)).toEqual([
+      '8197275594',
+      'akashshekar790@gmail.com',
+      'https://www.linkedin.com/in/akashshekar',
+      'Bengaluru',
+    ]);
+  });
+
+  it('keeps text segments separated across vector graphic barriers and trailing-space gaps', () => {
+    const items: RawTextItem[] = [
+      makeItem('1', 'Phone   ', 40, 680, 50, 10, 'Inter'),
+      makeItem('2', 'Email', 100, 680, 30, 10, 'Inter'),
+    ];
+    // Vector icon drawn in the gap at x=86..94, top-down y=680 baseline => topY=103.2
+    const blocks = groupTextItemsIntoBlocks(items, 0, 612, 792, [], 'line', [
+      { x: 86, y: 103, width: 8, height: 10 },
+    ]);
+    expect(blocks.map((b) => b.text)).toEqual(['Phone', 'Email']);
   });
 });

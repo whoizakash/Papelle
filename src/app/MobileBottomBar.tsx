@@ -1,10 +1,9 @@
 import React from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { useAppStore } from '../store/useAppStore';
-import type { MainTool } from '../types/folio';
+import type { MainTool } from '../types/papelle';
 
 const ITEMS: Array<{ id: MainTool; label: string; icon: IconName }> = [
-  { id: 'select', label: 'Select', icon: 'cursor' },
   { id: 'edit-text', label: 'Edit', icon: 'text-cursor' },
   { id: 'annotate', label: 'Annotate', icon: 'pencil' },
   { id: 'pages', label: 'Pages', icon: 'pages' },

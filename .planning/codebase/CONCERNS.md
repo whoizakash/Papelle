@@ -66,9 +66,9 @@ last_mapped_at: 2026-12-02
 
 **Playwright Verification Script Drift:**
 - Symptoms: `scripts/verify-phase3.mjs` and `scripts/verify-paragraph-edit.mjs` still click `getByRole('button', { name: 'Apply' })` inside `TextInspector.tsx`, which was replaced by `'Done'` plus auto-commit on blur. All dev-server Playwright scripts also hardcode `http://localhost:5174/` instead of Vite's default port `5173`.
-- Files: `scripts/verify-phase3.mjs`, `scripts/verify-paragraph-edit.mjs`, `scripts/verify-sejda-features.mjs`, `src/features/edit-text/TextInspector.tsx`
+- Files: `scripts/verify-phase3.mjs`, `scripts/verify-paragraph-edit.mjs`, `scripts/verify-papelle-features.mjs`, `src/features/edit-text/TextInspector.tsx`
 - Trigger: Running `node scripts/verify-phase3.mjs` or `node scripts/verify-paragraph-edit.mjs` against the current UI times out waiting for the removed `'Apply'` button.
-- Workaround: Use `scripts/verify-seamless-font.mjs` or `scripts/verify-sejda-features.mjs` (which use `'Done'` / auto-commit on click-away) on port `5174`.
+- Workaround: Use `scripts/verify-seamless-font.mjs` or `scripts/verify-papelle-features.mjs` (which use `'Done'` / auto-commit on click-away) on port `5174`.
 
 ## Security Considerations
 

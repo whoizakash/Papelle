@@ -59,8 +59,8 @@ const newEditor = page.getByLabel('Edit PDF text block');
 await newEditor.click();
 await page.keyboard.press('Control+a');
 await page.keyboard.type('Blank document paragraph added seamlessly');
-await page.screenshot({ path: resolve(outDir, 'sejda-blank-doc-add-text.png') });
-await page.getByRole('button', { name: 'Apply' }).click();
+await page.screenshot({ path: resolve(outDir, 'papelle-blank-doc-add-text.png') });
+await page.mouse.click(layerBox.x + 160, layerBox.y + 320);
 await page.getByText('Text added').waitFor({ timeout: 10000 });
 await page.waitForTimeout(400);
 
@@ -94,7 +94,7 @@ const pristineTransparentOnClick =
   pristineStyle.bg === 'rgba(0, 0, 0, 0)' &&
   pristineStyle.color === 'rgba(0, 0, 0, 0)' &&
   pristineStyle.boxShadow === 'none';
-await page.screenshot({ path: resolve(outDir, 'sejda-inline-inspector.png') });
+await page.screenshot({ path: resolve(outDir, 'papelle-inline-inspector.png') });
 
 // Duplicate the line
 await page.getByRole('button', { name: 'Duplicate text' }).click();
@@ -112,14 +112,14 @@ await page.waitForTimeout(400);
 await page.getByRole('button', { name: 'Edit history' }).click();
 await page.getByText('Edit History').waitFor({ timeout: 5000 });
 await page.waitForTimeout(350);
-await page.screenshot({ path: resolve(outDir, 'sejda-undo-history.png') });
+await page.screenshot({ path: resolve(outDir, 'papelle-undo-history.png') });
 await page.getByRole('button', { name: 'Revert' }).first().click();
 await page.waitForTimeout(400);
 
 // Rotate page 1 right via per-page bar & revert back via Undo
 await page.getByRole('button', { name: 'Rotate page 1 right' }).click();
 await page.waitForTimeout(400);
-await page.screenshot({ path: resolve(outDir, 'sejda-per-page-controls.png') });
+await page.screenshot({ path: resolve(outDir, 'papelle-per-page-controls.png') });
 await page.getByRole('button', { name: /Undo/i }).click();
 await page.waitForTimeout(400);
 
@@ -140,21 +140,26 @@ await page.getByRole('button', { name: 'Place Checkmark (✓)' }).click();
 const pageArea = page.locator('[data-page-index="0"]').first();
 const pgBox = await pageArea.boundingBox();
 await page.mouse.click(pgBox.x + 260, pgBox.y + 150);
-await page.getByText('✓').first().waitFor({ timeout: 5000 });
+await page.getByTestId('symbol-action-popup').waitFor({ timeout: 5000 });
 await page.waitForTimeout(200);
 await page.getByRole('button', { name: /Apply Overlays/i }).click();
 await page.getByText('Committed overlays to PDF').waitFor({ timeout: 10000 });
 await page.waitForTimeout(300);
 
-// Activate Delete Image and delete the existing embedded image
-await page.getByRole('button', { name: 'Delete existing image in PDF' }).click();
-const deleteImgBtn = page.getByRole('button', { name: 'Delete image 1' });
+// Verify Delete Image button was removed from navbar, and clicking existing image pops up Delete button
+const navDeleteBtnCount = await page.getByRole('button', { name: /Delete.*Image/i }).count();
+if (navDeleteBtnCount !== 0) throw new Error(`Expected no Delete Image nav button, found ${navDeleteBtnCount}`);
+await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+const imgCenterX = pgBox.x + 150 * (pgBox.width / 612);
+const imgCenterY = pgBox.y + 202 * (pgBox.height / 792);
+await page.mouse.click(imgCenterX, imgCenterY);
+const deleteImgBtn = page.getByRole('button', { name: 'Delete PDF image' });
 await deleteImgBtn.waitFor({ timeout: 10000 });
-await page.screenshot({ path: resolve(outDir, 'sejda-delete-image-hover.png') });
+await page.screenshot({ path: resolve(outDir, 'papelle-delete-image-hover.png') });
 await deleteImgBtn.click();
 await page.getByText('Image deleted from PDF').waitFor({ timeout: 10000 });
 await page.waitForTimeout(400);
-await page.screenshot({ path: resolve(outDir, 'sejda-after-delete-image.png') });
+await page.screenshot({ path: resolve(outDir, 'papelle-after-delete-image.png') });
 
 // Export final PDF and verify with MuPDF that 0 images remain
 await page.getByRole('button', { name: /Export/i }).click();

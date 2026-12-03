@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { zipSync } from 'fflate';
 import { mupdfClient } from '../../engine/mupdfClient';
-import type { OutlineNode } from '../../types/folio';
+import type { OutlineNode } from '../../types/papelle';
 
 export function computeReorderedIndices(
   count: number,

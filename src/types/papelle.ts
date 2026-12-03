@@ -1,6 +1,6 @@
 export type ThemeMode = 'system' | 'light' | 'dark';
 
-export type MainTool = 'select' | 'edit-text' | 'annotate' | 'pages' | 'more';
+export type MainTool = 'edit-text' | 'annotate' | 'pages' | 'more';
 
 export type AnnotateSubTool =
   | 'highlight'
@@ -35,6 +35,13 @@ export interface PageMeta {
   heightPt: number;
   rotation: number; // 0, 90, 180, 270
   label?: string;
+}
+
+export interface GraphicBarrier {
+  x: number; // PDF points from left
+  y: number; // PDF points from top (top-down)
+  width: number;
+  height: number;
 }
 
 export interface RawTextItem {
@@ -151,11 +158,16 @@ export interface TextEditDraft {
 export interface OverlayObject {
   id: string;
   pageIndex: number;
-  kind: 'text' | 'image' | 'signature' | 'shape' | 'ink' | 'whiteout' | 'redact' | 'note' | 'stamp' | 'callout' | 'link';
+  kind: 'text' | 'image' | 'signature' | 'shape' | 'symbol' | 'ink' | 'whiteout' | 'redact' | 'note' | 'stamp' | 'callout' | 'link';
   x: number; // PDF points from left
   y: number; // PDF points from top
   width: number;
   height: number;
+  // Endpoints for line / arrow overlays in top-down PDF points
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
   rotation?: number;
   opacity?: number;
   color?: string;
@@ -174,6 +186,8 @@ export interface OverlayObject {
   aspectLocked?: boolean;
   // shape
   shapeType?: 'rect' | 'ellipse' | 'line' | 'arrow' | 'callout';
+  // symbol
+  symbolType?: 'check' | 'cross' | 'dot';
   // ink
   points?: Array<{ x: number; y: number }[]>;
   // link

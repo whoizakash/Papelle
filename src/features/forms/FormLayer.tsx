@@ -24,7 +24,7 @@ export const FormLayer: React.FC<FormLayerProps> = ({ pageIndex, scale }) => {
   }, [formFields, pageIndex]);
 
   if (pageFields.length === 0) return null;
-  if (activeTool === 'edit-text' || activeTool === 'annotate') return null;
+  if (activeTool === 'annotate') return null;
 
   const commitField = async (name: string, fieldType: string, value: string) => {
     if (!pdfBytes) return;

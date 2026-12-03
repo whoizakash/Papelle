@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import type { CustomFontEntry, TextBlock, TextEditDraft } from '../types/folio';
+import type { CustomFontEntry, TextBlock, TextEditDraft } from '../types/papelle';
 import { canEmbedTtfForText, loadBundledFontBytes } from './fontMatcher';
 import { mupdfClient } from './mupdfClient';
 
@@ -177,10 +177,10 @@ export async function commitTextBlockEdit(
   // Step 1: Remove original text cleanly via MuPDF redaction (or cover for OCR scanned pages)
   if (!block.isOcr && !block.isNew) {
     const lineRects: [number, number, number, number][] = block.lines.map((l) => [
-      Math.max(0, l.x - 0.8),
-      Math.max(0, l.y - 0.8),
-      l.x + l.width + 1.2,
-      l.y + l.height + 1.2,
+      Math.max(0, l.x - 0.25),
+      Math.max(0, l.y - 0.25),
+      l.x + l.width + 0.35,
+      l.y + l.height + 0.35,
     ]);
     workingBytes = await mupdfClient.redactRects(workingBytes, block.pageIndex, lineRects, false);
   }
@@ -306,8 +306,11 @@ export async function commitTextBlockEdit(
     pickFont
   );
 
+  const deltaYTopDown = draft.y - block.y;
   const firstBaselineY =
-    block.lines[0]?.baselineY ?? pageHeight - draft.y - draft.fontSize * 0.85;
+    block.lines[0]?.baselineY !== undefined
+      ? block.lines[0].baselineY - deltaYTopDown
+      : pageHeight - draft.y - draft.fontSize * 0.85;
   const lineAdvance = draft.fontSize * draft.lineHeight;
   const textColor = hexToRgbColor(draft.color);
   const rad = (draft.angleDeg * Math.PI) / 180;

@@ -782,6 +782,75 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
           if (req.fillColor) annot.setInteriorColor(req.fillColor);
         }
         annot.update();
+
+        // Replace MuPDF's default cylindrical-cap Highlight appearance with crisp slightly-rounded corners
+        if (req.annotType === 'Highlight') {
+          try {
+            const obj = annot.getObject();
+            const qp = obj.get('QuadPoints');
+            const apN = obj.get('AP')?.get('N');
+            if (qp && apN && qp.length >= 8) {
+              const streamCmds: string[] = ['/H gs', `${req.color[0]} ${req.color[1]} ${req.color[2]} rg`];
+              let minX = Infinity;
+              let minY = Infinity;
+              let maxX = -Infinity;
+              let maxY = -Infinity;
+              const f = (n: number) => n.toFixed(3);
+
+              for (let qi = 0; qi + 7 < qp.length; qi += 8) {
+                const tlx = qp.get(qi).asNumber();
+                const tly = qp.get(qi + 1).asNumber();
+                const trx = qp.get(qi + 2).asNumber();
+                const try_ = qp.get(qi + 3).asNumber();
+                const blx = qp.get(qi + 4).asNumber();
+                const bly = qp.get(qi + 5).asNumber();
+                const brx = qp.get(qi + 6).asNumber();
+                const bry = qp.get(qi + 7).asNumber();
+
+                minX = Math.min(minX, tlx, trx, blx, brx);
+                maxX = Math.max(maxX, tlx, trx, blx, brx);
+                minY = Math.min(minY, tly, try_, bly, bry);
+                maxY = Math.max(maxY, tly, try_, bly, bry);
+
+                const w = Math.hypot(trx - tlx, try_ - tly);
+                const h = Math.hypot(blx - tlx, bly - tly);
+                if (w < 0.5 || h < 0.5) continue;
+
+                const ux = (trx - tlx) / w;
+                const uy = (try_ - tly) / w;
+                const vx = (blx - tlx) / h;
+                const vy = (bly - tly) / h;
+                const r = Math.min(2.8, w * 0.16, h * 0.22);
+                const k = r * (1 - 0.55228475);
+                const pt = (ax: number, ay: number, du: number, dv: number) =>
+                  `${f(ax + ux * du + vx * dv)} ${f(ay + uy * du + vy * dv)}`;
+
+                streamCmds.push(
+                  `${pt(tlx, tly, r, 0)} m`,
+                  `${pt(trx, try_, -r, 0)} l`,
+                  `${pt(trx, try_, -k, 0)} ${pt(trx, try_, 0, k)} ${pt(trx, try_, 0, r)} c`,
+                  `${pt(brx, bry, 0, -r)} l`,
+                  `${pt(brx, bry, 0, -k)} ${pt(brx, bry, -k, 0)} ${pt(brx, bry, -r, 0)} c`,
+                  `${pt(blx, bly, r, 0)} l`,
+                  `${pt(blx, bly, k, 0)} ${pt(blx, bly, 0, -k)} ${pt(blx, bly, 0, -r)} c`,
+                  `${pt(tlx, tly, 0, r)} l`,
+                  `${pt(tlx, tly, 0, k)} ${pt(tlx, tly, k, 0)} ${pt(tlx, tly, r, 0)} c`,
+                  'f'
+                );
+              }
+
+              if (Number.isFinite(minX)) {
+                const bbox = [minX - 0.5, minY - 0.5, maxX + 0.5, maxY + 0.5];
+                apN.writeStream(streamCmds.join('\n'));
+                apN.put('BBox', bbox);
+                obj.put('Rect', bbox);
+              }
+            }
+          } catch {
+            // Fall back to default MuPDF Highlight appearance if stream override fails
+          }
+        }
+
         page.update();
         const out = pdfBufferToUint8(doc.saveToBuffer(''));
         self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { IconButton, PillButton, SegmentedControl } from '../components/AppleUI';
 import { useAppStore } from '../store/useAppStore';
-import type { MainTool } from '../types/folio';
+import type { MainTool } from '../types/papelle';
 import { UndoHistoryModal } from './UndoHistoryModal';
 
 interface ToolbarProps {
@@ -10,8 +10,7 @@ interface ToolbarProps {
   onFitPage: () => void;
 }
 
-const TOOL_OPTIONS: Array<{ value: MainTool; label: string; icon: 'cursor' | 'text-cursor' | 'pencil' | 'pages' | 'ellipsis' }> = [
-  { value: 'select', label: 'Select', icon: 'cursor' },
+const TOOL_OPTIONS: Array<{ value: MainTool; label: string; icon: 'text-cursor' | 'pencil' | 'pages' | 'ellipsis' }> = [
   { value: 'edit-text', label: 'Edit Text', icon: 'text-cursor' },
   { value: 'annotate', label: 'Annotate', icon: 'pencil' },
   { value: 'pages', label: 'Pages', icon: 'pages' },

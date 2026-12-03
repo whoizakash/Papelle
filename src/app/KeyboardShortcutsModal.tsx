@@ -11,7 +11,7 @@ const SHORTCUTS = [
   ['Zoom In / Out', '+ / -'],
   ['Delete Selection', 'Delete / Backspace'],
   ['Nudge Selected Object', 'Arrow Keys (Shift = 10pt)'],
-  ['Select / Edit Text / Annotate', '1 / 2 / 3'],
+  ['Edit Text / Annotate / Pages', '1 / 2 / 3'],
   ['Keyboard Shortcuts', '?'],
 ];
 

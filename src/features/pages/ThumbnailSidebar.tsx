@@ -19,7 +19,7 @@ import { mupdfClient } from '../../engine/mupdfClient';
 import { useAppStore } from '../../store/useAppStore';
 import { IconButton } from '../../components/AppleUI';
 import { computeDeletedIndices, computeDuplicatedIndices, computeReorderedIndices } from './pageOps';
-import type { PageMeta } from '../../types/folio';
+import type { PageMeta } from '../../types/papelle';
 
 interface SortableThumbProps {
   id: string;
@@ -34,7 +34,7 @@ interface SortableThumbProps {
   onDelete: () => void;
 }
 
-const SortableThumbItem: React.FC<SortableThumbProps> = ({
+const SortableThumbItem: React.FC<SortableThumbProps> = React.memo(({
   id,
   doc,
   meta,
@@ -154,7 +154,7 @@ const SortableThumbItem: React.FC<SortableThumbProps> = ({
       </div>
     </div>
   );
-};
+});
 
 interface ThumbnailSidebarProps {
   onJumpToPage: (pageIndex: number) => void;

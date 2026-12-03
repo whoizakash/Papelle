@@ -1,17 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { IconButton, PillButton } from '../../components/AppleUI';
 import { Icon } from '../../components/Icon';
-import { BUNDLED_FONT_FAMILIES } from '../../engine/fontMatcher';
+import { EDITOR_FONT_OPTIONS, toDisplayFontOption } from '../../engine/fontMatcher';
 import { useAppStore } from '../../store/useAppStore';
 import { getActiveTextEditActions, subscribeTextEditActions, type ActiveTextEditActions } from './textEditCallbacks';
-
-const FONT_LABELS: Record<string, string> = {
-  'Liberation Sans': 'Liberation Sans (Arial)',
-  Carlito: 'Carlito (Calibri)',
-  Caladea: 'Caladea (Cambria)',
-  'Liberation Serif': 'Liberation Serif (Times)',
-  'Liberation Mono': 'Liberation Mono (Courier)',
-};
 
 const COLOR_PRESETS = ['#000000', '#1D1D1F', '#6E6E73', '#007AFF', '#FF3B30', '#34C759', '#FF9500'];
 
@@ -19,7 +11,6 @@ export const TextInspector: React.FC = () => {
   const fontInputRef = useRef<HTMLInputElement>(null);
   const draft = useAppStore((s) => s.activeTextDraft);
   const activeBlock = useAppStore((s) => s.activeTextBlock);
-  const busy = useAppStore((s) => s.textEditBusy);
   const setActiveTextDraft = useAppStore((s) => s.setActiveTextDraft);
   const customFonts = useAppStore((s) => s.customFonts);
   const addCustomFont = useAppStore((s) => s.addCustomFont);
@@ -35,7 +26,7 @@ export const TextInspector: React.FC = () => {
         className="glass-surface hairline-b no-print flex items-center justify-center px-3 py-1.5 text-[12px]"
         style={{ color: 'var(--text-secondary)' }}
       >
-        Click any existing text to edit in place, or click blank space to add text
+        Click any text to edit live or drag to move, or click blank space to add text
       </div>
     );
   }
@@ -69,6 +60,7 @@ export const TextInspector: React.FC = () => {
 
   return (
     <div
+      data-text-inspector="true"
       className="glass-surface hairline-b no-print flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 text-[12px]"
       role="region"
       aria-label="Text Inspector"
@@ -108,7 +100,7 @@ export const TextInspector: React.FC = () => {
 
       <select
         aria-label="Font family"
-        value={draft.fontFamily}
+        value={toDisplayFontOption(draft.fontFamily)}
         onChange={(e) =>
           update({
             fontFamily: e.target.value,
@@ -125,8 +117,8 @@ export const TextInspector: React.FC = () => {
           color: 'var(--text-primary)',
         }}
       >
-        {BUNDLED_FONT_FAMILIES.map((f) => (
-          <option key={f} value={f}>{FONT_LABELS[f] ?? f}</option>
+        {EDITOR_FONT_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>{opt.label}</option>
         ))}
         {customFonts.map((cf) => (
           <option key={cf.name} value={cf.name}>{cf.name} (Custom)</option>
@@ -185,7 +177,14 @@ export const TextInspector: React.FC = () => {
           icon="bold"
           label="Bold"
           active={draft.fontWeight >= 600}
-          onClick={() => update({ fontWeight: draft.fontWeight >= 600 ? 400 : 700 })}
+          onClick={() => {
+            const nextWeight = draft.fontWeight >= 600 ? 400 : 700;
+            const styleChanged = nextWeight !== activeBlock.fontWeight || draft.isItalic !== activeBlock.isItalic;
+            update({
+              fontWeight: nextWeight,
+              ...(styleChanged ? { cssFontFamily: undefined, pdfJsFontName: undefined } : {}),
+            });
+          }}
           size={14}
           className="!min-w-[28px] !min-h-[28px]"
         />
@@ -193,7 +192,14 @@ export const TextInspector: React.FC = () => {
           icon="italic"
           label="Italic"
           active={draft.isItalic}
-          onClick={() => update({ isItalic: !draft.isItalic })}
+          onClick={() => {
+            const nextItalic = !draft.isItalic;
+            const styleChanged = draft.fontWeight !== activeBlock.fontWeight || nextItalic !== activeBlock.isItalic;
+            update({
+              isItalic: nextItalic,
+              ...(styleChanged ? { cssFontFamily: undefined, pdfJsFontName: undefined } : {}),
+            });
+          }}
           size={14}
           className="!min-w-[28px] !min-h-[28px]"
         />
@@ -318,10 +324,7 @@ export const TextInspector: React.FC = () => {
           </>
         )}
         <PillButton size="sm" variant="ghost" onClick={() => actions?.cancel()}>
-          Cancel
-        </PillButton>
-        <PillButton size="sm" variant="primary" disabled={busy} onClick={() => void actions?.commit()}>
-          {busy ? 'Applying…' : 'Apply'}
+          Revert
         </PillButton>
       </div>
     </div>

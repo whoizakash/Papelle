@@ -28,7 +28,7 @@ last_mapped_at: 2026-12-02
 **Types:**
 - `PascalCase` for TypeScript `interface` and `type` declarations (`AppState`, `TextBlock`, `TextEditDraft`, `OverlayObject`, `MainTool`, `AnnotateSubTool`, `DocumentCommand`)
 - Component props interfaces named `<ComponentName>Props` (`SegmentedControlProps`, `ModalSheetProps`, `PageViewportProps`, `TextInspectorProps`)
-- Shared domain types centralized in `src/types/folio.ts`; component-local prop and helper interfaces stay in the owning file
+- Shared domain types centralized in `src/types/papelle.ts`; component-local prop and helper interfaces stay in the owning file
 
 ## Code Style
 

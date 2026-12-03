@@ -36,7 +36,7 @@ node scripts/verify-phase1.mjs              # Run a Playwright verification scri
 
 **Naming:**
 - Vitest unit tests: `<module>.test.ts` matching the target module name (`fontMatcher.test.ts` -> `fontMatcher.ts`).
-- Browser verification scripts: `verify-<feature-or-phase>.mjs` (`verify-phase1.mjs`–`verify-phase6.mjs`, `verify-annotate-colors.mjs`, `verify-crop-and-hybrid.mjs`, `verify-eraser.mjs`, `verify-paragraph-edit.mjs`, `verify-seamless-font.mjs`, `verify-sejda-features.mjs`, `verify-wheel-zoom.mjs`).
+- Browser verification scripts: `verify-<feature-or-phase>.mjs` (`verify-phase1.mjs`–`verify-phase6.mjs`, `verify-annotate-colors.mjs`, `verify-crop-and-hybrid.mjs`, `verify-eraser.mjs`, `verify-paragraph-edit.mjs`, `verify-seamless-font.mjs`, `verify-papelle-features.mjs`, `verify-wheel-zoom.mjs`).
 
 **Structure:**
 ```text
@@ -141,7 +141,7 @@ function makeItem(
   - `test-fixtures/10-scanned-text.pdf` (`scripts/verify-phase5.mjs`)
   - `test-fixtures/11-200pages.pdf` (`scripts/verify-phase6.mjs`)
   - `test-fixtures/12-subset-playbook.pdf` (`scripts/verify-seamless-font.mjs`)
-  - `test-fixtures/13-image-delete.pdf` (`scripts/verify-sejda-features.mjs`)
+  - `test-fixtures/13-image-delete.pdf` (`scripts/verify-papelle-features.mjs`)
   - `test-fixtures/14-tight-paragraph.pdf` (`scripts/verify-paragraph-edit.mjs`)
   - `test-fixtures/15-cropbox-hybrid.pdf` (`scripts/verify-crop-and-hybrid.mjs`)
 
@@ -179,7 +179,7 @@ npx vitest run --coverage
   - `scripts/verify-phase4.mjs`: Highlight drag, typed signature, stamp, overlay commit, true redaction verification via `mupdf`.
   - `scripts/verify-phase5.mjs`: AcroForm filling, watermark, compression preview/apply, visual diff modal, local Tesseract.js OCR.
   - `scripts/verify-phase6.mjs`: Mobile (`390x844`) touch targets & overflow check, tablet (`820x1180`), 200-page virtualization (`mountedCanvases <= 25`), production `vite preview` offline Service Worker PWA & zero-network verification.
-  - Feature-specific scripts: `scripts/verify-annotate-colors.mjs`, `scripts/verify-crop-and-hybrid.mjs`, `scripts/verify-eraser.mjs`, `scripts/verify-paragraph-edit.mjs`, `scripts/verify-seamless-font.mjs`, `scripts/verify-sejda-features.mjs`, `scripts/verify-wheel-zoom.mjs`.
+  - Feature-specific scripts: `scripts/verify-annotate-colors.mjs`, `scripts/verify-crop-and-hybrid.mjs`, `scripts/verify-eraser.mjs`, `scripts/verify-paragraph-edit.mjs`, `scripts/verify-seamless-font.mjs`, `scripts/verify-papelle-features.mjs`, `scripts/verify-wheel-zoom.mjs`.
 - Note: Browser verification scripts target `http://localhost:5174/` (requiring a running dev server on port `5174`), except `scripts/verify-phase6.mjs` which also spawns `npx vite preview --port 4173 --strictPort`.
 
 ## Common Patterns

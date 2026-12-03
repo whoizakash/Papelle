@@ -1,5 +1,5 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
-import type { OverlayObject } from '../types/folio';
+import type { OverlayObject } from '../types/papelle';
 
 export interface SavedSession {
   id: 'current';

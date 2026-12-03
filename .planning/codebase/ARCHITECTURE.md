@@ -87,7 +87,7 @@ Papelle (`papelle-pdf-editor`) is a 100% client-side, offline-capable React + Ty
 - Purpose: Self-contained domain UI and interaction layers mounted inside the toolbar contextual strip or stacked over each PDF page `<canvas>`.
 - Location: `src/features/` (`edit-text/`, `annotate/`, `pages/`, `forms/`, `tools/`)
 - Contains: Contextual action bars, page overlay layers (`TextEditLayer`, `AnnotationLayer`, `FormLayer`), feature modals (`PagesModals`, `DocumentToolsModals`, `SignatureModal`), and pure page-index helpers (`src/features/pages/pageOps.ts`).
-- Depends on: `src/store/useAppStore.ts`, `src/engine/*`, `src/components/*`, `src/types/folio.ts`
+- Depends on: `src/store/useAppStore.ts`, `src/engine/*`, `src/components/*`, `src/types/papelle.ts`
 - Used by: `src/app/App.tsx`, `src/app/PageViewport.tsx`
 
 **Shared UI Components Layer:**
@@ -101,14 +101,14 @@ Papelle (`papelle-pdf-editor`) is a 100% client-side, offline-capable React + Ty
 - Purpose: Centralized Zustand store managing active PDF bytes/proxy, page metadata, tool state, overlays, text edit draft, search hits, undo/redo stacks, and autosave scheduling.
 - Location: `src/store/useAppStore.ts`
 - Contains: `useAppStore` hook, theme persistence (`localStorage` key `'papelle-theme'`), 800ms debounced `scheduleAutosave`.
-- Depends on: `zustand`, `src/engine/pdfjsClient.ts`, `src/engine/mupdfClient.ts`, `src/engine/idbSession.ts`, `src/features/edit-text/textEditCallbacks.ts`, `src/types/folio.ts`
+- Depends on: `zustand`, `src/engine/pdfjsClient.ts`, `src/engine/mupdfClient.ts`, `src/engine/idbSession.ts`, `src/features/edit-text/textEditCallbacks.ts`, `src/types/papelle.ts`
 - Used by: `src/app/*`, `src/features/*`
 
 **PDF & Document Engine Layer:**
 - Purpose: Pure TypeScript and browser-API modules encapsulating PDF.js rendering/extraction, MuPDF worker RPC, font matching/TTF repair, text grouping, text/annotation PDF writing, OCR, and IndexedDB storage.
 - Location: `src/engine/`
 - Contains: `pdfjsClient.ts`, `mupdfClient.ts`, `textGrouper.ts`, `fontMatcher.ts`, `ttfPatcher.ts`, `textEditor.ts`, `annotEngine.ts`, `ocrClient.ts`, `idbSession.ts`
-- Depends on: `pdfjs-dist`, `pdf-lib`, `@pdf-lib/fontkit`, `tesseract.js`, `idb`, `src/types/folio.ts`
+- Depends on: `pdfjs-dist`, `pdf-lib`, `@pdf-lib/fontkit`, `tesseract.js`, `idb`, `src/types/papelle.ts`
 - Used by: `src/store/useAppStore.ts`, `src/app/*`, `src/features/*`, `src/workers/mupdf.worker.ts` (uses `ttfPatcher.ts`)
 
 **Web Worker Layer:**
@@ -120,7 +120,7 @@ Papelle (`papelle-pdf-editor`) is a 100% client-side, offline-capable React + Ty
 
 **Domain Types Layer:**
 - Purpose: Shared TypeScript interfaces and union types across store, engines, and features.
-- Location: `src/types/folio.ts`
+- Location: `src/types/papelle.ts`
 - Contains: `MainTool`, `AnnotateSubTool`, `PageMeta`, `RawTextItem`, `TextLine`, `TextBlock`, `TextEditDraft`, `OverlayObject`, `OutlineNode`, `FormFieldInfo`, `CustomFontEntry`, `SearchHit`, `DocumentCommand`
 - Used by: All `src/` layers
 
@@ -171,17 +171,17 @@ Papelle (`papelle-pdf-editor`) is a 100% client-side, offline-capable React + Ty
 
 ## Key Abstractions
 
-**`OverlayObject` (`src/types/folio.ts:151-191`):**
+**`OverlayObject` (`src/types/papelle.ts:151-191`):**
 - Purpose: Unified top-down PDF-point descriptor for all non-destructive page annotations (`text`, `image`, `signature`, `shape`, `symbol`, `ink`, `whiteout`, `redact`, `note`, `stamp`, `callout`, `link`).
 - Examples: `src/features/annotate/AnnotationLayer.tsx`, `src/engine/annotEngine.ts`
 - Pattern: Discriminated `kind` field rendered declaratively as interactive HTML/SVG overlays and compiled to `pdf-lib`/MuPDF primitives on bake/export.
 
-**`TextBlock` & `TextEditDraft` (`src/types/folio.ts:91-149`):**
+**`TextBlock` & `TextEditDraft` (`src/types/papelle.ts:91-149`):**
 - Purpose: Immutable extracted/grouped text block snapshot (`TextBlock`) paired with mutable active editing session state (`TextEditDraft`), carrying font resolution metadata (`embeddedFontKey`, `standard14Font`, `cssFontFamily`, `pdfJsFontName`, `letterSpacing`).
 - Examples: `src/engine/textGrouper.ts`, `src/features/edit-text/TextEditLayer.tsx`, `src/engine/textEditor.ts`
 - Pattern: Diff-on-flush (`hasTextDraftChanges` in `src/features/edit-text/textEditCallbacks.ts:70`) compares `TextEditDraft` against `TextBlock` before triggering expensive MuPDF redaction + `pdf-lib` rewrite.
 
-**`DocumentCommand` (`src/types/folio.ts:226-233`):**
+**`DocumentCommand` (`src/types/papelle.ts:226-233`):**
 - Purpose: Snapshot command capturing full `beforeBytes`/`afterBytes` and `beforeOverlays`/`afterOverlays` for lossless undo/redo across heterogeneous engines (MuPDF, `pdf-lib`, overlay store).
 - Examples: `src/store/useAppStore.ts:395-455`, `src/app/UndoHistoryModal.tsx`
 - Pattern: Memento/Command hybrid; overlay-only changes share `beforeBytes === afterBytes` to skip PDF.js reload on undo/redo (`src/store/useAppStore.ts:486`).
@@ -221,7 +221,7 @@ Papelle (`papelle-pdf-editor`) is a 100% client-side, offline-capable React + Ty
   - `fontMatcher.ts` (`src/engine/fontMatcher.ts:125,305`) caches `registeredEmbeddedCss` and `fontBytesCache` in module-level `Map`s.
   - `idbSession.ts` (`src/engine/idbSession.ts:33`) caches a singleton `dbPromise`.
   - `useAppStore.ts` (`src/store/useAppStore.ts:167`) holds a module-level `autosaveTimer`.
-- **Cross-Layer Import Coupling:** `src/store/useAppStore.ts:21` imports `flushActiveTextEdit` from `src/features/edit-text/textEditCallbacks.ts` (making the store depend on a feature-layer utility, though `textEditCallbacks.ts` itself only imports `src/types/folio.ts`).
+- **Cross-Layer Import Coupling:** `src/store/useAppStore.ts:21` imports `flushActiveTextEdit` from `src/features/edit-text/textEditCallbacks.ts` (making the store depend on a feature-layer utility, though `textEditCallbacks.ts` itself only imports `src/types/papelle.ts`).
 - **Strict Offline / Zero External Network Assets:** `pdfjsClient.ts:20` sets `useSystemFonts: false`; `vite.config.ts:10-42` bundles WASM, TTFs, cmaps, and `tessdata` via `VitePWA` (`maximumFileSizeToCacheInBytes: 15 MiB`) and excludes `mupdf` from Vite `optimizeDeps`.
 
 ## Anti-Patterns

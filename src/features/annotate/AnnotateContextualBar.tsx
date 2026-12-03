@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon';
 import { ColorWheelPicker } from '../../components/ColorWheelPicker';
 import { commitOverlayObjectsToPdf } from '../../engine/annotEngine';
 import { useAppStore } from '../../store/useAppStore';
-import type { AnnotateSubTool } from '../../types/folio';
+import type { AnnotateSubTool } from '../../types/papelle';
 import { SignatureModal } from './SignatureModal';
 
 const SUB_TOOLS: Array<{ id: AnnotateSubTool; icon: Parameters<typeof IconButton>[0]['icon']; label: string }> = [
@@ -14,10 +14,7 @@ const SUB_TOOLS: Array<{ id: AnnotateSubTool; icon: Parameters<typeof IconButton
   { id: 'note', icon: 'note', label: 'Sticky Note' },
   { id: 'pen', icon: 'pencil', label: 'Freehand Pen' },
   { id: 'eraser', icon: 'eraser', label: 'Eraser' },
-  { id: 'rect', icon: 'square', label: 'Rectangle' },
-  { id: 'ellipse', icon: 'circle', label: 'Ellipse' },
-  { id: 'line', icon: 'line', label: 'Line' },
-  { id: 'arrow', icon: 'arrow-up-right', label: 'Arrow' },
+  { id: 'rect', icon: 'square', label: 'Shapes' },
   { id: 'callout', icon: 'callout', label: 'Callout' },
   { id: 'add-text', icon: 'text-cursor', label: 'Add Text Box' },
   { id: 'add-image', icon: 'image', label: 'Add Image' },
@@ -26,6 +23,13 @@ const SUB_TOOLS: Array<{ id: AnnotateSubTool; icon: Parameters<typeof IconButton
   { id: 'link', icon: 'link', label: 'Add Link' },
   { id: 'whiteout', icon: 'whiteout', label: 'Whiteout' },
   { id: 'redact', icon: 'redact', label: 'True Redact' },
+];
+
+const SHAPE_OPTIONS: Array<{ id: 'rect' | 'ellipse' | 'line' | 'arrow'; icon: 'square' | 'circle' | 'line' | 'arrow-up-right'; label: string }> = [
+  { id: 'rect', icon: 'square', label: 'Rectangle' },
+  { id: 'ellipse', icon: 'circle', label: 'Ellipse' },
+  { id: 'line', icon: 'line', label: 'Line' },
+  { id: 'arrow', icon: 'arrow-up-right', label: 'Arrow' },
 ];
 
 const COLOR_PRESETS = ['#FFCC00', '#007AFF', '#FF3B30', '#34C759', '#AF52DE', '#1D1D1F'];
@@ -42,11 +46,14 @@ export const AnnotateContextualBar: React.FC = () => {
   const underlineHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const eraserWrapRef = useRef<HTMLDivElement>(null);
   const eraserHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shapesWrapRef = useRef<HTMLDivElement>(null);
   const [sigOpen, setSigOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [underlineVariant, setUnderlineVariant] = useState<'underline' | 'squiggly'>('underline');
   const [underlineMenuOpen, setUnderlineMenuOpen] = useState(false);
   const [eraserMenuOpen, setEraserMenuOpen] = useState(false);
+  const [shapeVariant, setShapeVariant] = useState<'rect' | 'ellipse' | 'line' | 'arrow'>('rect');
+  const [shapesMenuOpen, setShapesMenuOpen] = useState(false);
 
   const subTool = useAppStore((s) => s.annotateSubTool);
   const setSubTool = useAppStore((s) => s.setAnnotateSubTool);
@@ -56,8 +63,28 @@ export const AnnotateContextualBar: React.FC = () => {
   useEffect(() => {
     if (subTool === 'underline' || subTool === 'squiggly') {
       setUnderlineVariant(subTool);
+    } else if (subTool === 'rect' || subTool === 'ellipse' || subTool === 'line' || subTool === 'arrow') {
+      setShapeVariant(subTool);
     }
   }, [subTool]);
+
+  useEffect(() => {
+    if (!shapesMenuOpen) return;
+    const onDocDown = (e: PointerEvent) => {
+      if (shapesWrapRef.current && !shapesWrapRef.current.contains(e.target as Node)) {
+        setShapesMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShapesMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [shapesMenuOpen]);
 
   useEffect(() => {
     if (!underlineMenuOpen) return;
@@ -100,7 +127,6 @@ export const AnnotateContextualBar: React.FC = () => {
   const setOpacity = useAppStore((s) => s.setAnnotateOpacity);
   const stampLabel = useAppStore((s) => s.stampLabel);
   const setStampLabel = useAppStore((s) => s.setStampLabel);
-  const currentPage = useAppStore((s) => s.currentPage);
   const overlays = useAppStore((s) => s.overlays);
   const selectedOverlayIds = useAppStore((s) => s.selectedOverlayIds);
   const commitOverlaysChange = useAppStore((s) => s.commitOverlaysChange);
@@ -141,22 +167,27 @@ export const AnnotateContextualBar: React.FC = () => {
         const aspect = img.height / Math.max(1, img.width);
         const w = 180;
         const h = Math.max(30, Math.round(w * aspect));
+        const newId = `ov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const state = useAppStore.getState();
         commitOverlaysChange('Add image', [
-          ...overlays,
+          ...state.overlays,
           {
-            id: `ov-${Date.now()}`,
-            pageIndex: currentPage,
+            id: newId,
+            pageIndex: state.currentPage,
             kind: 'image',
             x: 80,
             y: 120,
             width: w,
             height: h,
+            rotation: 0,
             opacity: 1,
             dataUrl: reader.result as string,
             aspectLocked: true,
           },
         ]);
-        showToast('Image placed — drag or resize, then click Apply Overlays');
+        state.setAnnotateSubTool('add-image');
+        state.setSelectedOverlayIds([newId]);
+        showToast('Image inserted — rotate, duplicate, or delete from its popup');
       };
       img.src = reader.result;
     };
@@ -350,6 +381,66 @@ export const AnnotateContextualBar: React.FC = () => {
               );
             }
 
+            if (t.id === 'rect') {
+              const isShapeActive =
+                subTool === 'rect' || subTool === 'ellipse' || subTool === 'line' || subTool === 'arrow';
+              const activeShapeMeta = SHAPE_OPTIONS.find((s) => s.id === shapeVariant) ?? SHAPE_OPTIONS[0];
+              return (
+                <div key="shapes-group" ref={shapesWrapRef} className="relative inline-flex items-center">
+                  <button
+                    type="button"
+                    aria-label="Shapes"
+                    aria-expanded={shapesMenuOpen}
+                    aria-haspopup="menu"
+                    title={`Shapes (${activeShapeMeta.label})`}
+                    onClick={() => setShapesMenuOpen((o) => !o)}
+                    className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[11.5px] font-medium transition-colors cursor-pointer focus-ring"
+                    style={{
+                      backgroundColor: isShapeActive ? 'var(--accent-soft)' : 'transparent',
+                      color: isShapeActive ? 'var(--accent)' : 'var(--text-primary)',
+                    }}
+                  >
+                    <Icon name={activeShapeMeta.icon} size={15} />
+                    <span>Shapes</span>
+                    <Icon name="chevron-down" size={12} />
+                  </button>
+
+                  {shapesMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Shapes"
+                      className="glass-popover absolute left-0 top-[calc(100%+8px)] z-50 flex min-w-[152px] flex-col rounded-xl p-1 text-[12px]"
+                    >
+                      {SHAPE_OPTIONS.map((opt) => {
+                        const checked = subTool === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={checked}
+                            onClick={() => {
+                              setShapeVariant(opt.id);
+                              setSubTool(opt.id);
+                              setShapesMenuOpen(false);
+                            }}
+                            className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-control)] cursor-pointer"
+                            style={{ color: checked ? 'var(--accent)' : 'var(--text-primary)' }}
+                          >
+                            <span className="flex items-center gap-2">
+                              <Icon name={opt.icon} size={15} />
+                              <span className="font-medium">{opt.label}</span>
+                            </span>
+                            {checked && <Icon name="check" size={13} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
             return (
               <IconButton
                 key={t.id}
@@ -391,21 +482,6 @@ export const AnnotateContextualBar: React.FC = () => {
               </button>
             );
           })}
-
-          <button
-            type="button"
-            aria-label="Delete existing image in PDF"
-            title="Click existing PDF images to remove them"
-            onClick={() => setSubTool('delete-image')}
-            className="ml-0.5 rounded-full px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-colors focus-ring"
-            style={{
-              backgroundColor: subTool === 'delete-image' ? '#FF3B30' : 'var(--bg-control)',
-              color: subTool === 'delete-image' ? '#fff' : 'var(--text-primary)',
-              border: '0.5px solid var(--hairline)',
-            }}
-          >
-            Delete Image
-          </button>
         </div>
 
         <input
@@ -451,20 +527,31 @@ export const AnnotateContextualBar: React.FC = () => {
 
         <div className="flex items-center gap-2 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
           <span>Opacity</span>
-          <input
-            type="range"
-            aria-label="Opacity"
-            min={0.05}
-            max={1}
-            step={0.01}
-            value={opacity}
-            onInput={(e) => handleOpacityChange(Number((e.target as HTMLInputElement).value))}
-            onChange={(e) => handleOpacityChange(Number(e.target.value))}
-            className="h-2 w-20 cursor-pointer accent-[var(--accent)]"
-          />
-          <span className="w-8 tabular-nums text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
-            {Math.round(opacity * 100)}%
-          </span>
+          {(() => {
+            const selectedOverlay =
+              selectedOverlayIds.length === 1
+                ? overlays.find((o) => o.id === selectedOverlayIds[0])
+                : undefined;
+            const effectiveOpacity = selectedOverlay?.opacity ?? opacity;
+            return (
+              <>
+                <input
+                  type="range"
+                  aria-label="Opacity"
+                  min={0.05}
+                  max={1}
+                  step={0.01}
+                  value={effectiveOpacity}
+                  onInput={(e) => handleOpacityChange(Number((e.target as HTMLInputElement).value))}
+                  onChange={(e) => handleOpacityChange(Number(e.target.value))}
+                  className="h-2 w-20 cursor-pointer accent-[var(--accent)]"
+                />
+                <span className="w-8 tabular-nums text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {Math.round(effectiveOpacity * 100)}%
+                </span>
+              </>
+            );
+          })()}
         </div>
 
         {subTool === 'stamp' && (
@@ -498,21 +585,25 @@ export const AnnotateContextualBar: React.FC = () => {
         open={sigOpen}
         onClose={() => setSigOpen(false)}
         onInsertSignature={(dataUrl, w, h) => {
+          const newId = `sig-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const state = useAppStore.getState();
           commitOverlaysChange('Add signature', [
-            ...overlays,
+            ...state.overlays,
             {
-              id: `sig-${Date.now()}`,
-              pageIndex: currentPage,
+              id: newId,
+              pageIndex: state.currentPage,
               kind: 'signature',
               x: 90,
               y: 160,
               width: w,
               height: h,
+              rotation: 0,
               opacity: 1,
               dataUrl,
               aspectLocked: true,
             },
           ]);
+          state.setSelectedOverlayIds([newId]);
           showToast('Signature placed — drag into position, then Apply Overlays');
         }}
       />

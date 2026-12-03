@@ -65,7 +65,8 @@ await pg.keyboard.type('This collection includes 42 carefully selected Claude Sk
 await pg.waitForTimeout(200);
 await pg.screenshot({ path: resolve(outDir, 'seamless-editing-line.png') });
 
-await pg.getByRole('button', { name: 'Apply' }).click();
+// Auto-commit by clicking blank page space below the edited line (no Apply needed)
+await pg.mouse.click(lineBox.x + 20, lineBox.y + 220);
 await pg.getByText('Text updated').waitFor({ timeout: 15000 });
 await pg.waitForTimeout(500);
 await pg.screenshot({ path: resolve(outDir, 'seamless-after-commit.png') });

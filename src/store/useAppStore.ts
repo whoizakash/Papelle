@@ -14,10 +14,11 @@ import type {
   TextEditDraft,
   ThemeMode,
   ZoomMode,
-} from '../types/folio';
+} from '../types/papelle';
 import { loadPdfJsDocument, getPagesMeta, getDocumentOutline } from '../engine/pdfjsClient';
 import { mupdfClient } from '../engine/mupdfClient';
 import { clearAllLocalData, clearSession, loadSession, saveSession, type SavedSession } from '../engine/idbSession';
+import { flushActiveTextEdit } from '../features/edit-text/textEditCallbacks';
 
 interface AppState {
   // Theme & Layout
@@ -106,6 +107,8 @@ interface AppState {
   closeDocument: () => void;
 
   applyDocumentEdit: (label: string, nextBytes: Uint8Array, nextOverlays?: OverlayObject[]) => Promise<void>;
+  silentApplyTextEdit: (cmdId: string, label: string, nextBytes: Uint8Array, baseBytes: Uint8Array) => Promise<void>;
+  revertSilentTextEdit: (cmdId: string, baseBytes: Uint8Array) => Promise<void>;
   commitOverlaysChange: (label: string, nextOverlays: OverlayObject[]) => void;
   setSelectedOverlayIds: (ids: string[]) => void;
   setActiveTextDraft: (draft: TextEditDraft | null, block?: TextBlock | null) => void;
@@ -244,12 +247,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   setSearchOpen: (open) => set({ searchOpen: open }),
   setMorePanel: (panel) => set({ morePanel: panel }),
 
-  setActiveTool: (tool) =>
+  setActiveTool: (tool) => {
+    const prev = get().activeTool;
+    if (prev === 'edit-text' && tool !== 'edit-text') {
+      void flushActiveTextEdit();
+    }
     set({
       activeTool: tool,
       activeTextDraft: null,
+      activeTextBlock: null,
       inspectorOpen: tool === 'edit-text' || tool === 'annotate' ? get().inspectorOpen : false,
-    }),
+    });
+  },
 
   setAnnotateSubTool: (sub) =>
     set({
@@ -401,8 +410,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       mupdfClient.getWidgets(nextBytes).catch(() => []),
     ]);
 
-    disposePdfDoc(pdfDoc);
-
     const finalOverlays = nextOverlays ?? overlays;
     set((s) => ({
       pdfBytes: nextBytes,
@@ -424,7 +431,62 @@ export const useAppStore = create<AppState>((set, get) => ({
       activeTextBlock: null,
     }));
 
+    setTimeout(() => disposePdfDoc(pdfDoc), 0);
+
     scheduleAutosave(fileName, nextBytes, finalOverlays);
+  },
+
+  silentApplyTextEdit: async (cmdId, label, nextBytes, baseBytes) => {
+    const { fileName, pdfDoc, overlays } = get();
+    const doc = await loadPdfJsDocument(nextBytes);
+
+    set((s) => {
+      const existingIdx = s.undoStack.findIndex((c) => c.id === cmdId);
+      const nextStack =
+        existingIdx >= 0
+          ? s.undoStack.map((c, idx) =>
+              idx === existingIdx ? { ...c, afterBytes: nextBytes } : c
+            )
+          : [
+              ...s.undoStack,
+              {
+                id: cmdId,
+                label,
+                beforeBytes: baseBytes,
+                afterBytes: nextBytes,
+                beforeOverlays: s.overlays,
+                afterOverlays: s.overlays,
+              },
+            ];
+
+      return {
+        pdfBytes: nextBytes,
+        pdfDoc: doc,
+        undoStack: nextStack,
+        redoStack: [],
+        isDirty: true,
+      };
+    });
+
+    setTimeout(() => disposePdfDoc(pdfDoc), 0);
+    scheduleAutosave(fileName, nextBytes, overlays);
+  },
+
+  revertSilentTextEdit: async (cmdId, baseBytes) => {
+    const { fileName, pdfDoc, overlays, undoStack } = get();
+    if (!undoStack.some((c) => c.id === cmdId)) return;
+    const doc = await loadPdfJsDocument(baseBytes);
+    set((s) => {
+      const nextUndo = s.undoStack.filter((c) => c.id !== cmdId);
+      return {
+        pdfBytes: baseBytes,
+        pdfDoc: doc,
+        undoStack: nextUndo,
+        isDirty: nextUndo.length > 0,
+      };
+    });
+    setTimeout(() => disposePdfDoc(pdfDoc), 0);
+    scheduleAutosave(fileName, baseBytes, overlays);
   },
 
   commitOverlaysChange: (label, nextOverlays) => {
