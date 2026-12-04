@@ -197,6 +197,47 @@ class MuPdfClient {
     });
   }
 
+  getPageLinks(bytes: Uint8Array, pageIndex: number) {
+    return this.call<
+      Array<{
+        index: number;
+        rect: [number, number, number, number];
+        uri: string;
+        isExternal: boolean;
+      }>
+    >({
+      type: 'getPageLinks',
+      bytes: new Uint8Array(bytes),
+      pageIndex,
+    });
+  }
+
+  updatePageLink(
+    bytes: Uint8Array,
+    pageIndex: number,
+    linkIndex: number,
+    rect: [number, number, number, number],
+    uri: string
+  ) {
+    return this.call<Uint8Array>({
+      type: 'updatePageLink',
+      bytes: new Uint8Array(bytes),
+      pageIndex,
+      linkIndex,
+      rect,
+      uri,
+    });
+  }
+
+  deletePageLink(bytes: Uint8Array, pageIndex: number, linkIndex: number) {
+    return this.call<Uint8Array>({
+      type: 'deletePageLink',
+      bytes: new Uint8Array(bytes),
+      pageIndex,
+      linkIndex,
+    });
+  }
+
   redactImageRect(bytes: Uint8Array, pageIndex: number, rect: [number, number, number, number]) {
     return this.call<Uint8Array>({
       type: 'redactImageRect',

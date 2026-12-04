@@ -122,6 +122,13 @@ export function sanitizeLinkUri(rawUri: string): string | null {
   if (/^#page=\d+$/i.test(trimmed)) {
     return trimmed;
   }
+  if (/^tel:/i.test(trimmed)) {
+    const telBody = trimmed.slice(4).trim();
+    if (/^\+?[0-9().\-\s]{3,30}$/.test(telBody) && /\d{3,}/.test(telBody)) {
+      return `tel:${telBody.replace(/\s+/g, '')}`;
+    }
+    return null;
+  }
   try {
     const parsed = new URL(trimmed);
     if (!ALLOWED_LINK_PROTOCOLS.has(parsed.protocol)) {

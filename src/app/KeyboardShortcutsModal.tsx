@@ -8,6 +8,8 @@ const SHORTCUTS = [
   ['Undo', 'Cmd / Ctrl + Z'],
   ['Redo', 'Cmd / Ctrl + Shift + Z'],
   ['Find & Replace', 'Cmd / Ctrl + F'],
+  ['Copy Selected Image / Overlay', 'Cmd / Ctrl + C'],
+  ['Paste Image onto Page', 'Cmd / Ctrl + V'],
   ['Zoom In / Out', '+ / -'],
   ['Delete Selection', 'Delete / Backspace'],
   ['Nudge Selected Object', 'Arrow Keys (Shift = 10pt)'],

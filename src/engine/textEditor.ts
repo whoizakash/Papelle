@@ -292,10 +292,11 @@ export async function commitTextBlockEdit(
   }
 
   const pickFont = createCharFontPicker(primaryFont, primaryRawBytes, fallbackFont);
-  const isSingleLine = block.lines.length === 1 && !trimmedNew.includes('\n');
+  const widthResized = Boolean(draft.boxResized) || Math.abs(draft.width - block.width) > 2;
+  const isSingleLine = !widthResized && block.lines.length === 1 && !trimmedNew.includes('\n');
   const wrapWidth = isSingleLine
     ? Math.max(block.width, (cropBox.width || page.getWidth()) - draft.x - 24)
-    : Math.max(40, draft.width);
+    : Math.max(28, draft.width);
 
   const wrappedLines = wrapTextToWidth(
     primaryFont,

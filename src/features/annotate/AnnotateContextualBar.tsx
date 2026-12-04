@@ -3,7 +3,7 @@ import { IconButton, PillButton } from '../../components/AppleUI';
 import { Icon } from '../../components/Icon';
 import { ColorWheelPicker } from '../../components/ColorWheelPicker';
 import { commitOverlayObjectsToPdf } from '../../engine/annotEngine';
-import { MAX_IMAGE_BYTES, validateImageBytes } from '../../engine/fileValidation';
+import { imageFileToOverlay } from '../../engine/imageOverlay';
 import { useAppStore } from '../../store/useAppStore';
 import type { AnnotateSubTool } from '../../types/papelle';
 import { SignatureModal } from './SignatureModal';
@@ -16,7 +16,6 @@ const SUB_TOOLS: Array<{ id: AnnotateSubTool; icon: Parameters<typeof IconButton
   { id: 'pen', icon: 'pencil', label: 'Freehand Pen' },
   { id: 'eraser', icon: 'eraser', label: 'Eraser' },
   { id: 'rect', icon: 'square', label: 'Shapes' },
-  { id: 'callout', icon: 'callout', label: 'Callout' },
   { id: 'add-text', icon: 'text-cursor', label: 'Add Text Box' },
   { id: 'add-image', icon: 'image', label: 'Add Image' },
   { id: 'signature', icon: 'signature', label: 'Signature' },
@@ -158,53 +157,26 @@ export const AnnotateContextualBar: React.FC = () => {
     }
   };
 
-  const handleImagePick = async (files: FileList | null) => {
-    if (!files || !files[0]) return;
-    const file = files[0];
-    if (file.size > MAX_IMAGE_BYTES) {
-      showToast('Image exceeds 25 MB limit');
-      return;
-    }
+  const handleImagePick = async (pickedFiles: File[]) => {
+    const file = pickedFiles[0];
+    if (!file) return;
     try {
-      const rawBytes = new Uint8Array(await file.arrayBuffer());
-      validateImageBytes(rawBytes, file.name);
+      const state = useAppStore.getState();
+      const existingCount = state.overlays.filter((o) => o.pageIndex === state.currentPage).length;
+      const overlay = await imageFileToOverlay(
+        file,
+        state.currentPage,
+        state.pagesMeta[state.currentPage],
+        existingCount
+      );
+      const latest = useAppStore.getState();
+      latest.commitOverlaysChange('Add image', [...latest.overlays, overlay]);
+      latest.setAnnotateSubTool('add-image');
+      latest.setSelectedOverlayIds([overlay.id]);
+      showToast('Image inserted — drag, rotate, or resize');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unsupported image file');
-      return;
+      showToast(err instanceof Error ? err.message : 'Unsupported image file', 'error');
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') return;
-      const img = new Image();
-      img.onload = () => {
-        const aspect = img.height / Math.max(1, img.width);
-        const w = 180;
-        const h = Math.max(30, Math.round(w * aspect));
-        const newId = `ov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        const state = useAppStore.getState();
-        commitOverlaysChange('Add image', [
-          ...state.overlays,
-          {
-            id: newId,
-            pageIndex: state.currentPage,
-            kind: 'image',
-            x: 80,
-            y: 120,
-            width: w,
-            height: h,
-            rotation: 0,
-            opacity: 1,
-            dataUrl: reader.result as string,
-            aspectLocked: true,
-          },
-        ]);
-        state.setAnnotateSubTool('add-image');
-        state.setSelectedOverlayIds([newId]);
-        showToast('Image inserted — rotate, duplicate, or delete from its popup');
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(files[0]);
   };
 
   const handleApplyOverlays = async () => {
@@ -503,8 +475,9 @@ export const AnnotateContextualBar: React.FC = () => {
           accept="image/png,image/jpeg,image/webp,image/gif"
           className="hidden"
           onChange={(e) => {
-            void handleImagePick(e.target.files);
+            const picked = Array.from(e.target.files ?? []);
             e.target.value = '';
+            void handleImagePick(picked);
           }}
         />
 

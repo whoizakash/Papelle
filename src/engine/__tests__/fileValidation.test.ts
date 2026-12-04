@@ -42,8 +42,10 @@ describe('fileValidation', () => {
   it('rejects dangerous URI schemes and allows safe links', () => {
     expect(sanitizeLinkUri('https://example.com/doc')).toBe('https://example.com/doc');
     expect(sanitizeLinkUri('mailto:team@example.com')).toBe('mailto:team@example.com');
+    expect(sanitizeLinkUri('tel:+1234567890')).toBe('tel:+1234567890');
     expect(sanitizeLinkUri('#page=3')).toBe('#page=3');
     expect(sanitizeLinkUri('javascript:alert(1)')).toBeNull();
+    expect(sanitizeLinkUri('tel:javascript:alert(1)')).toBeNull();
     expect(sanitizeLinkUri('data:text/html,<script>alert(1)</script>')).toBeNull();
     expect(sanitizeLinkUri('file:///etc/passwd')).toBeNull();
   });

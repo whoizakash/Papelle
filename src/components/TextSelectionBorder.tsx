@@ -119,6 +119,8 @@ export const TextSelectionBorder: React.FC<TextSelectionBorderProps> = ({
   );
 };
 
+export type TextBoxResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
 interface ObservedTextSelectionBorderProps {
   targetRef: React.RefObject<HTMLElement | null>;
   fallbackWidth: number;
@@ -130,7 +132,23 @@ interface ObservedTextSelectionBorderProps {
   zIndex?: number;
   depsKey?: string;
   onMoveStart?: (e: React.PointerEvent) => void;
+  onResizeStart?: (handle: TextBoxResizeHandle, e: React.PointerEvent) => void;
 }
+
+const TEXT_RESIZE_HANDLES: Array<{
+  handle: TextBoxResizeHandle;
+  style: React.CSSProperties;
+  cursor: string;
+}> = [
+  { handle: 'nw', style: { left: -SELECTION_BORDER_PAD_X - 4, top: -SELECTION_BORDER_PAD_Y - 4 }, cursor: 'nwse-resize' },
+  { handle: 'n', style: { left: '50%', top: -SELECTION_BORDER_PAD_Y - 4, transform: 'translateX(-50%)' }, cursor: 'ns-resize' },
+  { handle: 'ne', style: { right: -SELECTION_BORDER_PAD_X - 4, top: -SELECTION_BORDER_PAD_Y - 4 }, cursor: 'nesw-resize' },
+  { handle: 'e', style: { right: -SELECTION_BORDER_PAD_X - 4, top: '50%', transform: 'translateY(-50%)' }, cursor: 'ew-resize' },
+  { handle: 'se', style: { right: -SELECTION_BORDER_PAD_X - 4, bottom: -SELECTION_BORDER_PAD_Y - 4 }, cursor: 'nwse-resize' },
+  { handle: 's', style: { left: '50%', bottom: -SELECTION_BORDER_PAD_Y - 4, transform: 'translateX(-50%)' }, cursor: 'ns-resize' },
+  { handle: 'sw', style: { left: -SELECTION_BORDER_PAD_X - 4, bottom: -SELECTION_BORDER_PAD_Y - 4 }, cursor: 'nesw-resize' },
+  { handle: 'w', style: { left: -SELECTION_BORDER_PAD_X - 4, top: '50%', transform: 'translateY(-50%)' }, cursor: 'ew-resize' },
+];
 
 /**
  * Mirrors an active contentEditable text box via ResizeObserver so the dashed
@@ -147,6 +165,7 @@ export const ObservedTextSelectionBorder: React.FC<ObservedTextSelectionBorderPr
   zIndex,
   depsKey,
   onMoveStart,
+  onResizeStart,
 }) => {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
 
@@ -200,7 +219,7 @@ export const ObservedTextSelectionBorder: React.FC<ObservedTextSelectionBorderPr
             style={{
               position: 'absolute',
               left: -SELECTION_BORDER_PAD_X,
-              ...(top < 24 ? { bottom: -22 } : { top: -22 }),
+              ...(top < 28 ? { bottom: -25 } : { top: -25 }),
               pointerEvents: 'auto',
               cursor: 'grab',
             }}
@@ -243,6 +262,25 @@ export const ObservedTextSelectionBorder: React.FC<ObservedTextSelectionBorderPr
           />
         </>
       )}
+      {onResizeStart &&
+        TEXT_RESIZE_HANDLES.map((h) => (
+          <div
+            key={h.handle}
+            data-text-resize-handle={h.handle}
+            role="button"
+            tabIndex={-1}
+            aria-label={`Resize text box ${h.handle}`}
+            onPointerDown={(e) => onResizeStart(h.handle, e)}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute z-10 h-2 w-2 bg-white shadow-xs"
+            style={{
+              ...h.style,
+              cursor: h.cursor,
+              pointerEvents: 'auto',
+              border: '1.5px solid #1D8FE1',
+            }}
+          />
+        ))}
     </div>
   );
 };

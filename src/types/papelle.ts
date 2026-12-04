@@ -124,6 +124,16 @@ export interface TextBlock {
   isOcr?: boolean;
   isNew?: boolean;
   bgColor?: string;
+  boxResized?: boolean;
+}
+
+export interface PdfLinkInfo {
+  id: string;
+  pageIndex: number;
+  rect: [number, number, number, number];
+  uri: string;
+  source: 'embedded' | 'detected';
+  linkIndex?: number;
 }
 
 export interface TextEditDraft {
@@ -153,6 +163,16 @@ export interface TextEditDraft {
   isOcr?: boolean;
   isNew?: boolean;
   bgColor?: string;
+  boxResized?: boolean;
+}
+
+export interface PdfLinkInfo {
+  id: string;
+  pageIndex: number;
+  rect: [number, number, number, number];
+  uri: string;
+  source: 'embedded' | 'detected';
+  linkIndex?: number;
 }
 
 export interface OverlayObject {

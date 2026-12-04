@@ -73,6 +73,8 @@ interface AppState {
   selectedOverlayIds: string[];
   activeTextDraft: TextEditDraft | null;
   activeTextBlock: TextBlock | null;
+  pendingNewTextBox: { pageIndex: number; x: number; y: number } | null;
+  pendingLinkRect: { pageIndex: number; rect: [number, number, number, number] } | null;
   textEditBusy: boolean;
   ocrBlocksByPage: Record<number, TextBlock[]>;
   customFonts: CustomFontEntry[];
@@ -124,6 +126,10 @@ interface AppState {
   commitOverlaysChange: (label: string, nextOverlays: OverlayObject[]) => void;
   setSelectedOverlayIds: (ids: string[]) => void;
   setActiveTextDraft: (draft: TextEditDraft | null, block?: TextBlock | null) => void;
+  startNewTextBoxAt: (pageIndex: number, x: number, y: number) => void;
+  clearPendingNewTextBox: () => void;
+  openLinkCreator: (pageIndex: number, rect: [number, number, number, number]) => void;
+  clearPendingLinkRect: () => void;
   setTextEditBusy: (busy: boolean) => void;
   setOcrBlocksForPage: (pageIndex: number, blocks: TextBlock[]) => void;
   addCustomFont: (entry: CustomFontEntry) => void;
@@ -232,6 +238,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedOverlayIds: [],
   activeTextDraft: null,
   activeTextBlock: null,
+  pendingNewTextBox: null,
+  pendingLinkRect: null,
   textEditBusy: false,
   ocrBlocksByPage: {},
   customFonts: [],
@@ -562,6 +570,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       activeTextDraft: draft,
       activeTextBlock: draft === null ? null : block !== undefined ? block : s.activeTextBlock,
     })),
+  startNewTextBoxAt: (pageIndex, x, y) =>
+    set({
+      activeTool: 'edit-text',
+      activeTextDraft: null,
+      activeTextBlock: null,
+      pendingNewTextBox: { pageIndex, x, y },
+    }),
+  clearPendingNewTextBox: () => set({ pendingNewTextBox: null }),
+  openLinkCreator: (pageIndex, rect) => set({ pendingLinkRect: { pageIndex, rect } }),
+  clearPendingLinkRect: () => set({ pendingLinkRect: null }),
   setTextEditBusy: (busy) => set({ textEditBusy: busy }),
 
   setOcrBlocksForPage: (pageIndex, blocks) =>

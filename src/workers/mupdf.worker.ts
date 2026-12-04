@@ -65,7 +65,10 @@ export type MuPdfRequest =
       points: [number, number][];
       radius: number;
       types: string[];
-    };
+    }
+  | { id: number; type: 'getPageLinks'; bytes: Uint8Array; pageIndex: number }
+  | { id: number; type: 'updatePageLink'; bytes: Uint8Array; pageIndex: number; linkIndex: number; rect: [number, number, number, number]; uri: string }
+  | { id: number; type: 'deletePageLink'; bytes: Uint8Array; pageIndex: number; linkIndex: number };
 
 function openPdf(mupdf: typeof MuPdfNS, bytes: Uint8Array, password?: string) {
   const doc = new mupdf.PDFDocument(bytes);
@@ -945,6 +948,88 @@ self.onmessage = async (event: MessageEvent<MuPdfRequest>) => {
           const empty = new Uint8Array(0);
           self.postMessage({ id: req.id, ok: true, data: { bytes: empty, removedCount: 0 } }, [empty.buffer]);
         }
+        break;
+      }
+
+      case 'getPageLinks': {
+        const doc = openPdf(mupdf, req.bytes);
+        const page = doc.loadPage(req.pageIndex);
+        const bounds = page.getBounds();
+        const links = page.getLinks();
+        const out: Array<{
+          index: number;
+          rect: [number, number, number, number];
+          uri: string;
+          isExternal: boolean;
+        }> = [];
+        links.forEach((lnk, idx) => {
+          const uri = sanitizeLinkUri(lnk.getURI() || '');
+          if (!uri) return;
+          const b = lnk.getBounds();
+          out.push({
+            index: idx,
+            rect: [b[0] - bounds[0], b[1] - bounds[1], b[2] - bounds[0], b[3] - bounds[1]],
+            uri,
+            isExternal: lnk.isExternal(),
+          });
+        });
+        self.postMessage({ id: req.id, ok: true, data: out });
+        break;
+      }
+
+      case 'updatePageLink': {
+        const safeUri = sanitizeLinkUri(req.uri);
+        if (!safeUri) {
+          throw new Error('Blocked unsafe link URL scheme');
+        }
+        const doc = openPdf(mupdf, req.bytes);
+        const page = doc.loadPage(req.pageIndex);
+        const pageObj = doc.findPage(req.pageIndex);
+        const annots = pageObj.get('Annots');
+        if (req.linkIndex >= 0 && annots && !annots.isNull() && annots.isArray()) {
+          let linkSeen = 0;
+          for (let i = 0; i < annots.length; i++) {
+            const resolved = annots.get(i)?.resolve?.();
+            if (resolved?.get?.('Subtype')?.asName?.() === 'Link') {
+              if (linkSeen === req.linkIndex) {
+                annots.delete(i);
+                break;
+              }
+              linkSeen++;
+            }
+          }
+        }
+        page.createLink(req.rect, safeUri);
+        page.update();
+        const out = pdfBufferToUint8(doc.saveToBuffer(''));
+        self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);
+        break;
+      }
+
+      case 'deletePageLink': {
+        const doc = openPdf(mupdf, req.bytes);
+        const page = doc.loadPage(req.pageIndex);
+        const pageObj = doc.findPage(req.pageIndex);
+        const annots = pageObj.get('Annots');
+        if (annots && !annots.isNull() && annots.isArray()) {
+          let linkSeen = 0;
+          for (let i = 0; i < annots.length; i++) {
+            const resolved = annots.get(i)?.resolve?.();
+            if (resolved?.get?.('Subtype')?.asName?.() === 'Link') {
+              if (linkSeen === req.linkIndex) {
+                annots.delete(i);
+                break;
+              }
+              linkSeen++;
+            }
+          }
+          if (annots.length === 0) {
+            pageObj.delete('Annots');
+          }
+        }
+        page.update();
+        const out = pdfBufferToUint8(doc.saveToBuffer(''));
+        self.postMessage({ id: req.id, ok: true, data: out }, [out.buffer]);
         break;
       }
     }

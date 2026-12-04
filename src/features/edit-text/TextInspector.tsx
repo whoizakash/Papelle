@@ -275,34 +275,38 @@ export const TextInspector: React.FC = () => {
       </div>
 
       {/* Spacing */}
-      <label className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-        <span>Line</span>
-        <input
-          type="number"
-          min={0.9}
-          max={2.4}
-          step={0.05}
-          value={draft.lineHeight}
-          onChange={(e) => update({ lineHeight: Math.max(0.8, Number(e.target.value) || 1.2) })}
-          className="font-mono-tech w-12 rounded-[2px] px-1 py-0.5 text-center text-[11px]"
-          style={{ backgroundColor: 'var(--bg-control)', border: '1px solid var(--hairline)', color: 'var(--text-primary)' }}
-        />
-      </label>
-      <label className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-        <span>Track</span>
-        <input
-          type="number"
-          min={-2}
-          max={10}
-          step={0.1}
-          value={Math.round(draft.letterSpacing * 100) / 100}
-          onChange={(e) => update({ letterSpacing: Number(e.target.value) || 0 })}
-          className="font-mono-tech w-12 rounded-[2px] px-1 py-0.5 text-center text-[11px]"
-          style={{ backgroundColor: 'var(--bg-control)', border: '1px solid var(--hairline)', color: 'var(--text-primary)' }}
-        />
-      </label>
+      <div className="flex items-center gap-2.5 px-1">
+        <label className="flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+          <span>Line</span>
+          <input
+            type="number"
+            aria-label="Line height"
+            min={0.9}
+            max={2.4}
+            step={0.05}
+            value={Math.round(draft.lineHeight * 100) / 100}
+            onChange={(e) => update({ lineHeight: Math.max(0.8, Number(e.target.value) || 1.2) })}
+            className="font-mono-tech w-[62px] rounded-[2px] px-2 py-1 text-center text-[11.5px] focus-ring [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            style={{ backgroundColor: 'var(--bg-control)', border: '1px solid var(--hairline)', color: 'var(--text-primary)' }}
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+          <span>Track</span>
+          <input
+            type="number"
+            aria-label="Letter spacing"
+            min={-2}
+            max={10}
+            step={0.1}
+            value={Math.round(draft.letterSpacing * 100) / 100}
+            onChange={(e) => update({ letterSpacing: Number(e.target.value) || 0 })}
+            className="font-mono-tech w-[62px] rounded-[2px] px-2 py-1 text-center text-[11.5px] focus-ring [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            style={{ backgroundColor: 'var(--bg-control)', border: '1px solid var(--hairline)', color: 'var(--text-primary)' }}
+          />
+        </label>
+      </div>
 
-      <span className="mx-0.5 h-4 w-[0.5px]" style={{ backgroundColor: 'var(--hairline-strong)' }} />
+      <span className="mx-1 h-4 w-[0.5px]" style={{ backgroundColor: 'var(--hairline-strong)' }} />
 
       {/* Actions */}
       <div className="flex items-center gap-1">

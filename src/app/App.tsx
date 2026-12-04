@@ -20,6 +20,8 @@ import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { ModalSheet, PillButton, SPRING_CONFIG } from '../components/AppleUI';
 import { mupdfClient } from '../engine/mupdfClient';
 import { sanitizeDownloadFilename, triggerSafeBlobDownload } from '../engine/fileValidation';
+import { dataUrlToPngBlob, extractBase64ImageFromHtml, imageFileToOverlay } from '../engine/imageOverlay';
+import type { OverlayObject } from '../types/papelle';
 
 export const App: React.FC = () => {
   const pdfDoc = useAppStore((s) => s.pdfDoc);
@@ -40,6 +42,7 @@ export const App: React.FC = () => {
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const pageElMap = useRef<Map<number, HTMLDivElement>>(new Map());
+  const copiedOverlayRef = useRef<{ overlay: OverlayObject; pngBytes?: Uint8Array } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportName, setExportName] = useState('');
   const [exportFlatten, setExportFlatten] = useState(false);
@@ -111,13 +114,53 @@ export const App: React.FC = () => {
 
   // Keyboard shortcuts
   useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      return (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable ||
+        Boolean(target.closest('[contenteditable="true"]'))
+      );
+    };
+
+    const copySelectedOverlay = (e: Event): boolean => {
+      if (isEditableTarget(e.target)) return false;
+      if ((window.getSelection()?.toString() ?? '').trim().length > 0) return false;
+      const state = useAppStore.getState();
+      if (!state.pdfBytes || state.selectedOverlayIds.length === 0) return false;
+      const selected = state.overlays.find((o) => state.selectedOverlayIds.includes(o.id));
+      if (!selected) return false;
+
+      e.preventDefault();
+      const snapshot: OverlayObject = { ...selected };
+      copiedOverlayRef.current = { overlay: snapshot };
+
+      if ((selected.kind === 'image' || selected.kind === 'signature') && selected.dataUrl) {
+        const dataUrl = selected.dataUrl;
+        void dataUrlToPngBlob(dataUrl)
+          .then(async (pngBlob) => {
+            const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+            if (copiedOverlayRef.current?.overlay.id === snapshot.id) {
+              copiedOverlayRef.current.pngBytes = pngBytes;
+            }
+            if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+              await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+            }
+          })
+          .catch(() => {
+            // Keep internal overlay copy even if browser clipboard-write is restricted
+          });
+        state.showToast('Copied image to clipboard');
+      } else {
+        state.showToast(`Copied ${selected.kind}`);
+      }
+      return true;
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const inInput =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable);
+      const inInput = isEditableTarget(e.target);
 
       if (e.key === '?' && !inInput) {
         e.preventDefault();
@@ -126,7 +169,10 @@ export const App: React.FC = () => {
       }
 
       const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === 'z') {
+      if (mod && e.key.toLowerCase() === 'c') {
+        copySelectedOverlay(e);
+        return;
+      } else if (mod && e.key.toLowerCase() === 'z') {
         if (inInput) return;
         e.preventDefault();
         if (e.shiftKey) void useAppStore.getState().redo();
@@ -148,8 +194,141 @@ export const App: React.FC = () => {
         setZoom(scale - 0.15, 'custom');
       }
     };
+
+    const pasteClonedOverlay = (orig: OverlayObject) => {
+      const state = useAppStore.getState();
+      if (!state.pdfBytes) return;
+      const meta = state.pagesMeta[state.currentPage] ?? { widthPt: 612, heightPt: 792 };
+      const samePage = orig.pageIndex === state.currentPage;
+      const shift = samePage ? 16 : 0;
+      const nextX = Math.max(12, Math.min(meta.widthPt - orig.width - 12, orig.x + shift));
+      const nextY = Math.max(12, Math.min(meta.heightPt - orig.height - 12, orig.y + shift));
+      const newId = `${orig.kind === 'signature' ? 'sig' : 'ov'}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const cloned: OverlayObject = {
+        ...orig,
+        id: newId,
+        pageIndex: state.currentPage,
+        x: nextX,
+        y: nextY,
+        ...(orig.x1 !== undefined && orig.y1 !== undefined && orig.x2 !== undefined && orig.y2 !== undefined
+          ? {
+              x1: orig.x1 + (nextX - orig.x),
+              y1: orig.y1 + (nextY - orig.y),
+              x2: orig.x2 + (nextX - orig.x),
+              y2: orig.y2 + (nextY - orig.y),
+            }
+          : {}),
+      };
+      copiedOverlayRef.current = { ...copiedOverlayRef.current, overlay: cloned };
+      state.commitOverlaysChange(
+        orig.kind === 'image' || orig.kind === 'signature' ? 'Paste image' : `Paste ${orig.kind}`,
+        [...state.overlays, cloned]
+      );
+      if (state.activeTool !== 'annotate') {
+        state.setActiveTool('annotate');
+      }
+      if (orig.kind === 'image' || orig.kind === 'signature') {
+        state.setAnnotateSubTool('add-image');
+      }
+      state.setSelectedOverlayIds([newId]);
+      state.showToast(
+        orig.kind === 'image' || orig.kind === 'signature'
+          ? `Pasted image onto page ${state.currentPage + 1}`
+          : `Pasted ${orig.kind} onto page ${state.currentPage + 1}`
+      );
+    };
+
+    const onCopy = (e: ClipboardEvent) => {
+      copySelectedOverlay(e);
+    };
+
+    const onPaste = (e: ClipboardEvent) => {
+      if (isEditableTarget(e.target)) return;
+      const state = useAppStore.getState();
+      if (!state.pdfBytes) return;
+
+      const dt = e.clipboardData;
+      let pastedFile: File | null = null;
+      if (dt?.items) {
+        for (const item of Array.from(dt.items)) {
+          if (item.kind === 'file' && item.type.startsWith('image/')) {
+            pastedFile = item.getAsFile();
+            if (pastedFile) break;
+          }
+        }
+      }
+      if (!pastedFile && dt?.files) {
+        pastedFile =
+          Array.from(dt.files).find(
+            (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(f.name)
+          ) ?? null;
+      }
+      if (!pastedFile && dt) {
+        const html = dt.getData('text/html');
+        if (html) pastedFile = extractBase64ImageFromHtml(html);
+        if (!pastedFile) {
+          const text = dt.getData('text/plain')?.trim();
+          if (text?.startsWith('data:image/')) {
+            pastedFile = extractBase64ImageFromHtml(`<img src="${text}">`);
+          }
+        }
+      }
+
+      if (pastedFile) {
+        e.preventDefault();
+        const fileToInsert = pastedFile;
+        void (async () => {
+          try {
+            const bytes = new Uint8Array(await fileToInsert.arrayBuffer());
+            const internal = copiedOverlayRef.current;
+            if (
+              internal?.pngBytes &&
+              internal.pngBytes.byteLength === bytes.byteLength &&
+              internal.pngBytes.every((b, idx) => b === bytes[idx])
+            ) {
+              pasteClonedOverlay(internal.overlay);
+              return;
+            }
+            copiedOverlayRef.current = null;
+            const cur = useAppStore.getState();
+            const existingCount = cur.overlays.filter((o) => o.pageIndex === cur.currentPage).length;
+            const overlay = await imageFileToOverlay(
+              fileToInsert,
+              cur.currentPage,
+              cur.pagesMeta[cur.currentPage],
+              existingCount
+            );
+            const latest = useAppStore.getState();
+            latest.commitOverlaysChange('Paste image', [...latest.overlays, overlay]);
+            if (latest.activeTool !== 'annotate') {
+              latest.setActiveTool('annotate');
+            }
+            latest.setAnnotateSubTool('add-image');
+            latest.setSelectedOverlayIds([overlay.id]);
+            latest.showToast(`Pasted image onto page ${latest.currentPage + 1}`);
+          } catch (err) {
+            useAppStore
+              .getState()
+              .showToast(err instanceof Error ? err.message : 'Could not paste image', 'error');
+          }
+        })();
+        return;
+      }
+
+      if (copiedOverlayRef.current) {
+        e.preventDefault();
+        pasteClonedOverlay(copiedOverlayRef.current.overlay);
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('copy', onCopy);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('copy', onCopy);
+      window.removeEventListener('paste', onPaste);
+    };
   }, [scale, setZoom]);
 
   const handleDownloadExport = async () => {

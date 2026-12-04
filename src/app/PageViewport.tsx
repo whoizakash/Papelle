@@ -7,6 +7,7 @@ import { IconButton } from '../components/AppleUI';
 import { computeDeletedIndices, computeDuplicatedIndices } from '../features/pages/pageOps';
 import { TextEditLayer } from '../features/edit-text/TextEditLayer';
 import { AnnotationLayer } from '../features/annotate/AnnotationLayer';
+import { PageLinksOverlay } from '../features/annotate/PageLinksOverlay';
 import { FormLayer } from '../features/forms/FormLayer';
 import type { PageMeta } from '../types/papelle';
 
@@ -191,6 +192,15 @@ const PageCard: React.FC<PageCanvasProps> = React.memo(({
               widthPt={meta.widthPt}
               heightPt={meta.heightPt}
               scale={scale}
+            />
+            <PageLinksOverlay
+              doc={doc}
+              pageIndex={meta.index}
+              widthPt={meta.widthPt}
+              heightPt={meta.heightPt}
+              scale={scale}
+              totalPages={totalPages}
+              inView={inView}
             />
             <FormLayer pageIndex={meta.index} scale={scale} />
           </>

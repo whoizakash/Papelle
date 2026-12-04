@@ -38,9 +38,6 @@ export const MoreToolsContextualBar: React.FC<MoreToolsContextualBarProps> = ({
         role="region"
         aria-label="Document tools"
       >
-        <PillButton size="sm" icon="forms" onClick={() => setModal('forms')}>
-          Forms
-        </PillButton>
         <PillButton size="sm" icon="watermark" onClick={() => setModal('watermark')}>
           Watermark
         </PillButton>

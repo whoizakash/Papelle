@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { hexToTuple } from '../../engine/annotEngine';
-import { sanitizeCssFontFamily, sanitizeLinkUri } from '../../engine/fileValidation';
+import { sanitizeCssFontFamily } from '../../engine/fileValidation';
 import { mupdfClient } from '../../engine/mupdfClient';
 import { useAppStore } from '../../store/useAppStore';
 import type { OverlayObject } from '../../types/papelle';
@@ -188,7 +188,13 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
       return;
     }
 
-    if (subTool === 'add-text' || subTool === 'stamp' || subTool === 'note') {
+    if (subTool === 'add-text') {
+      layerRef.current?.setPointerCapture(e.pointerId);
+      setDragBox({ x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y });
+      return;
+    }
+
+    if (subTool === 'stamp' || subTool === 'note') {
       if (subTool === 'note' && pdfBytes) {
         const text = window.prompt('Sticky note comment:', 'Review this section');
         if (!text) return;
@@ -223,24 +229,6 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
         ]);
         return;
       }
-
-      commitOverlaysChange('Add text box', [
-        ...overlays,
-        {
-          id: `ov-${Date.now()}`,
-          pageIndex,
-          kind: 'text',
-          x: pt.x,
-          y: pt.y,
-          width: 180,
-          height: 36,
-          text: 'Double-click to edit',
-          fontFamily: 'Liberation Sans',
-          fontSize: 13,
-          color: '#1D1D1F',
-          opacity: 1,
-        },
-      ]);
       return;
     }
 
@@ -432,6 +420,13 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
     const endPt: [number, number] = [dragBox.x1, dragBox.y1];
     setDragBox(null);
 
+    if (subTool === 'add-text') {
+      requestAnimationFrame(() => {
+        useAppStore.getState().startNewTextBoxAt(pageIndex, x0, y0);
+      });
+      return;
+    }
+
     if (x1 - x0 < 6 && y1 - y0 < 6) {
       const clickX = (dragBox?.x0 ?? startPt[0]);
       const clickY = (dragBox?.y0 ?? startPt[1]);
@@ -468,44 +463,8 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
       return;
     }
 
-    if (subTool === 'callout') {
-      commitOverlaysChange('Add callout', [
-        ...overlays,
-        {
-          id: `co-${Date.now()}`,
-          pageIndex,
-          kind: 'callout',
-          x: x0,
-          y: y0,
-          width: Math.max(120, x1 - x0),
-          height: Math.max(48, y1 - y0),
-          color,
-          text: 'Callout note',
-          fontSize: 12,
-          opacity: 1,
-        },
-      ]);
-      return;
-    }
-
     if (subTool === 'link') {
-      const rawUrl = window.prompt('Enter URL (e.g. https://example.com) or #page=2:', 'https://');
-      if (!rawUrl) return;
-      const safeUrl = sanitizeLinkUri(rawUrl);
-      if (!safeUrl) {
-        showToast('Enter a valid http(s), mailto, or #page= link');
-        return;
-      }
-      const next = await mupdfClient.createAnnotation({
-        bytes: pdfBytes,
-        pageIndex,
-        annotType: 'Link',
-        rect: [x0, y0, x1, y1],
-        color: [0, 0.48, 1],
-        uri: safeUrl,
-      });
-      await applyDocumentEdit('Add link', next);
-      showToast('Link annotation added');
+      useAppStore.getState().openLinkCreator(pageIndex, [x0, y0, x1, y1]);
       return;
     }
 
@@ -588,7 +547,9 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
                 : 'cell'
               : subTool === 'add-image'
                 ? 'default'
-                : 'crosshair',
+                : subTool === 'add-text'
+                  ? 'text'
+                  : 'crosshair',
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -621,7 +582,7 @@ export const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
             <div
               key={`selected-pdf-img-${selectedPdfImageIdx}`}
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute z-25"
+              className="absolute z-30"
               style={{
                 left: x0 * scale,
                 top: y0 * scale,

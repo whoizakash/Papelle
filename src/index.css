@@ -206,6 +206,12 @@ body,
   color: rgba(0, 0, 0, 0.84);
 }
 
+.papelle-editable-box:empty::before {
+  content: attr(data-placeholder);
+  color: rgba(110, 110, 119, 0.72);
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

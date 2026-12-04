@@ -67,6 +67,10 @@ export function hasTextPositionChanged(block: TextBlock, draft: TextEditDraft): 
   return Math.abs(draft.x - block.x) > 0.5 || Math.abs(draft.y - block.y) > 0.5;
 }
 
+export function hasTextSizeChanged(block: TextBlock, draft: TextEditDraft): boolean {
+  return Boolean(draft.boxResized) && Math.abs(draft.width - block.width) > 1;
+}
+
 export function hasTextDraftChanges(
   block: TextBlock,
   draft: TextEditDraft,
@@ -75,9 +79,10 @@ export function hasTextDraftChanges(
   const effectiveText = liveText ?? draft.newText;
   const formatChanged = hasTextFormatChanged(block, draft);
   const positionChanged = hasTextPositionChanged(block, draft);
+  const sizeChanged = hasTextSizeChanged(block, draft);
   if (block.isNew) {
     if (!effectiveText.trim()) return false;
-    return effectiveText !== draft.originalText || formatChanged || positionChanged;
+    return effectiveText !== draft.originalText || formatChanged || positionChanged || sizeChanged;
   }
-  return effectiveText !== draft.originalText || formatChanged || positionChanged;
+  return effectiveText !== draft.originalText || formatChanged || positionChanged || sizeChanged;
 }
